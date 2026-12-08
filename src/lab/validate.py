@@ -163,7 +163,7 @@ def run_baseline(snap=None) -> str:
     res_dir = data.DATA / "results"
     res_dir.mkdir(parents=True, exist_ok=True)
     lines = ["# Baseline: price-only walk-forward (the number to beat)", "",
-             f"Snapshot `{snap.name}`, commit `{commit}`, run {dt.date.today()}. Pre-seal sessions only; test months "
+             f"Snapshot `{snap.name}`, commit `{commit}`, run {data.ist_today()} IST. Pre-seal sessions only; test months "
              f"{TEST_START} → 2026-08, monthly expanding window. 37 features (`features.FEATS`). Ledger: none — a "
              "reproduction of plan S2, 0 new variants. Gate C measures incremental **direction AUC** over these rows.",
              ""]

@@ -418,6 +418,12 @@ variant; results report "N tested, ~0.05 × N expected to pass by luck".
    and a verdict: **SKIP** in quintiles 1–2 (P(30-min range ≥ 40) ≈ 19–31 %), **OK** in 3–5. Every verdict is logged
    and scored nightly, so after 20 sessions you can see whether it held live (pass: live P(range ≥ 40) in the
    top-3 quintiles ≥ 2× that in the bottom-2, matching S4).
+   **Revised (8 Dec):** measured against the last 20 sessions, the quintile rule would SKIP over half of each
+   session in the Nov–Dec regime (VIX 15–18) while even its bottom quintile had P(range ≥ 40) ≈ 70 % (found on
+   sealed sessions; logged in `data/seal_log.jsonl`). The verdict is now absolute: **SKIP when the forecast
+   P(30-min range ≥ 40) < 35 %** — the boundary between S4 quintiles 2 (31 %) and 3 (40 %) on pre-seal data, so
+   it keeps the original meaning. The quintile is still logged. Pass after 20 sessions: live P(range ≥ 40) in OK
+   ≥ 2× SKIP, judged once SKIP has ≥ 300 minutes; and predicted vs realised P(range ≥ 40) within 5 points.
 
 ---
 

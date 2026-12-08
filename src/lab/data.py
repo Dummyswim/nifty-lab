@@ -13,6 +13,19 @@ import subprocess
 from pathlib import Path
 
 import pandas as pd
+from zoneinfo import ZoneInfo
+
+IST = ZoneInfo("Asia/Kolkata")
+
+
+def ist_now() -> dt.datetime:
+    """Wall-clock time in India: sessions, dates and the watch loop run on IST whatever the machine's zone."""
+    return dt.datetime.now(IST)
+
+
+def ist_today() -> dt.date:
+    return ist_now().date()
+
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA = Path(os.environ.get("LAB_DATA", ROOT / "data"))
@@ -92,7 +105,7 @@ def snapshot(asof: str, out: Path | None = None) -> Path:
     out = Path(out or DATA / "snapshots" / asof)
     out.mkdir(parents=True, exist_ok=True)
     p = {"end": end, "asof": asof}
-    man: dict = {"asof": asof, "created": dt.datetime.now().isoformat(timespec="seconds"),
+    man: dict = {"asof": asof, "created": ist_now().isoformat(timespec="seconds"),
                  "git": _git_commit(), "tables": {}}
     with psycopg.connect(db_url()) as c:
         c.read_only = True
@@ -139,7 +152,7 @@ def latest_snapshot() -> Path:
 def _log_final(name: str, snap: Path, why: str) -> None:
     DATA.mkdir(parents=True, exist_ok=True)
     with open(DATA / "seal_log.jsonl", "a") as f:
-        f.write(json.dumps({"at": dt.datetime.now().isoformat(timespec="seconds"), "table": name,
+        f.write(json.dumps({"at": ist_now().isoformat(timespec="seconds"), "table": name,
                             "snapshot": str(snap), "git": _git_commit(), "why": why}) + "\n")
 
 

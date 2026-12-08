@@ -8,6 +8,10 @@ from lab import data, volfc, watch
 SNAP = data.DATA / "snapshots" / "2026-12-07"
 
 
+def test_verdict_abs_35pct():
+    assert volfc.verdict_abs(0.34) == "SKIP" and volfc.verdict_abs(0.35) == "OK"
+
+
 def test_verdict_skip_in_quintiles_1_2():
     edges = np.array([1.0, 2.0, 3.0, 4.0])
     assert volfc.verdict(0.5, edges) == (1, "SKIP")

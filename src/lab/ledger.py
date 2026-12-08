@@ -8,6 +8,8 @@ from pathlib import Path
 
 import yaml
 
+from lab.data import ist_today
+
 ROOT = Path(__file__).resolve().parents[2]
 HYP = ROOT / "hypotheses.yml"
 LEDGER = ROOT / "docs" / "results" / "ledger.jsonl"
@@ -39,7 +41,7 @@ def require(hid: str, variants: int = 1, today: dt.date | None = None,
     """Raise unless `hid` may run `variants` more variants today. Returns the hypothesis."""
     reg = registry(path)
     h = _hyp(reg, hid)
-    today = today or dt.date.today()
+    today = today or ist_today()
     early = h.get("earliest_test")
     if early is None:
         raise NotRegistered(f"{hid} has no test date (runs only with a candidate)")
@@ -61,7 +63,7 @@ def record(hid: str, variants: int, result: str, verdict: str, snapshot: str, co
            today: dt.date | None = None, path: Path = HYP, ledger: Path = LEDGER) -> dict:
     """Append one result line. `result` is the docs/results/ file; verdict is pass/fail."""
     require(hid, variants, today, path, ledger)
-    e = {"id": hid, "date": str(today or dt.date.today()), "variants": variants, "result": result,
+    e = {"id": hid, "date": str(today or ist_today()), "variants": variants, "result": result,
          "verdict": verdict, "snapshot": snapshot, "git": commit}
     ledger.parent.mkdir(parents=True, exist_ok=True)
     with open(ledger, "a") as f:

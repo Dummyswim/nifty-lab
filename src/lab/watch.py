@@ -79,12 +79,13 @@ def readout(model: volfc.Model, f: pd.DataFrame, edges: np.ndarray) -> dict | No
     last = t.iloc[[-1]]
     pred = float(model.predict(last)[0])
     rd = model.read(pred).iloc[0]
-    q, v = volfc.verdict(pred, edges)
+    q, v_rel = volfc.verdict(pred, edges)
+    v = volfc.verdict_abs(float(rd.p_ge_40))
     r = last.iloc[0]
     return {"ts": str(r.ts), "spot": float(r.close), "vix": float(r.vix), "pred_logvar": pred,
             "sd30": float(np.sqrt(np.exp(pred))), "range_med": float(rd.range_med),
             "p_ge_20": float(rd.p_ge_20), "p_ge_30": float(rd.p_ge_30), "p_ge_40": float(rd.p_ge_40),
-            "quintile": q, "verdict": v, "in_window": bool(15 <= r.mins <= 329)}
+            "quintile": q, "verdict": v, "verdict_rel": v_rel, "in_window": bool(15 <= r.mins <= 329)}
 
 
 def fmt(row: dict) -> str:
@@ -115,8 +116,8 @@ def run(once: bool = False, out_dir: Path | None = None) -> None:
     edges = ref_days = None
     edges_day = None
     last_ts = None
-    print(f"lab watch: movement model {model.trained_on}; SKIP = forecast quintiles 1-2 of the last "
-          f"{REF_SESSIONS} sessions. P(floor)/EV: frozen price-only baseline (direction AUC 0.51), shown for "
+    print(f"lab watch: movement model {model.trained_on}; SKIP = forecast P(30-min range >= 40) < "
+          f"{volfc.SKIP_P40:.0%} (Q = quintile vs the last {REF_SESSIONS} sessions, for reference). P(floor)/EV: frozen price-only baseline (direction AUC 0.51), shown for "
           f"scoring only. No orders are placed.")
     with psycopg.connect(data.db_url(), autocommit=True) as conn:
         conn.read_only = True
@@ -130,6 +131,8 @@ def run(once: bool = False, out_dir: Path | None = None) -> None:
                     edges, ref_days = edges_from_history(model, f, today)
                     edges_day = today
                 row = readout(model, f, edges)
+                if row and row["ts"][:10] != str(data.ist_today()):
+                    row = None  # before today's first readout: nothing to log
                 if row and row["ts"] != last_ts:
                     if direction is not None:
                         fe = features.build(n)
@@ -140,7 +143,7 @@ def run(once: bool = False, out_dir: Path | None = None) -> None:
                     for side, q in itm_quotes(conn, row["ts"][:10], row["spot"]).items():
                         row[f"q_{side}"] = q
                     row["no_trade"] = no_trade_reason(row)
-                    row.update({"logged_at": dt.datetime.now().isoformat(timespec="seconds"),
+                    row.update({"logged_at": data.ist_now().isoformat(timespec="seconds"),
                                 "edges": [float(x) for x in edges], "ref_first": ref_days[0],
                                 "ref_last": ref_days[-1], "model": model.trained_on})
                     with open(out_dir / f"{row['ts'][:10]}.jsonl", "a") as fh:
@@ -148,8 +151,10 @@ def run(once: bool = False, out_dir: Path | None = None) -> None:
                     print(fmt(row), flush=True)
                     last_ts = row["ts"]
             if once:
+                if last_ts is None:
+                    print("no readout for today yet (first one at 09:45 IST)")
                 return
-            now = dt.datetime.now()
+            now = data.ist_now()
             if now.time() > dt.time(15, 31):
                 print("session over")
                 return

@@ -7,10 +7,11 @@ import json
 
 
 def main(argv: list[str] | None = None) -> None:
+    from lab.data import ist_today
     ap = argparse.ArgumentParser(prog="lab")
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("snapshot", help="export nifty_dev (read-only) to data/snapshots/<asof>/")
-    s.add_argument("--asof", default=str(dt.date.today()), help="last IST session date included")
+    s.add_argument("--asof", default=str(ist_today()), help="last IST session date included")
     f = sub.add_parser("fit-volfc", help="fit the movement forecast on all pre-seal VIX sessions -> models/volfc.json")
     f.add_argument("--snapshot", default=None)
     w = sub.add_parser("watch", help="live movement forecast + SKIP/OK each minute (read-only)")
@@ -19,7 +20,7 @@ def main(argv: list[str] | None = None) -> None:
     v.add_argument("--baseline", action="store_true", help="freeze the price-only baseline (docs/results/baseline.md)")
     v.add_argument("--fit-live", action="store_true", help="fit the baseline on all pre-seal rows for the shadow readout")
     sc = sub.add_parser("score", help="score a session's watch log -> data/reports/<date>.md")
-    sc.add_argument("--date", default=str(dt.date.today()))
+    sc.add_argument("--date", default=str(ist_today()), help="IST session date (default: today in IST)")
     a = ap.parse_args(argv)
 
     if a.cmd == "snapshot":

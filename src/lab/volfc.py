@@ -18,7 +18,9 @@ K = 30
 TRADING_MIN = 252 * 375
 THRESH = (20, 30, 40)
 NBINS = 20
-SKIP_QUINTILES = (1, 2)  # plan 10.2: SKIP in quintiles 1-2, OK in 3-5
+SKIP_QUINTILES = (1, 2)  # plan 10.2 as first decided (7 Dec): SKIP in quintiles 1-2 of the last 20 sessions
+SKIP_P40 = 0.35          # plan 10.2 as revised (8 Dec): SKIP when forecast P(30-min range >= 40) < 35 %,
+                         # the boundary between S4 quintiles 2 (31 %) and 3 (40 %) on pre-seal data
 
 
 def frame(nifty: pd.DataFrame, vix: pd.DataFrame, targets: bool = True, full_only: bool = True) -> pd.DataFrame:
@@ -125,5 +127,11 @@ def quintile_edges(pred_recent: np.ndarray) -> np.ndarray:
 
 
 def verdict(pred: float, edges: np.ndarray) -> tuple[int, str]:
+    """Quintile against the reference window and the original (7 Dec) relative verdict."""
     q = int(np.searchsorted(edges, pred, side="right")) + 1
     return q, ("SKIP" if q in SKIP_QUINTILES else "OK")
+
+
+def verdict_abs(p_ge_40: float) -> str:
+    """The live verdict (8 Dec): absolute probability of a 40-point 30-min range."""
+    return "SKIP" if p_ge_40 < SKIP_P40 else "OK"
