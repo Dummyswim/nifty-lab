@@ -19,7 +19,13 @@ hypotheses:
     measure: Direction AUC
     pass: Direction AUC >= 0.54 and Gate B trade rule
     registered: 2026-12-07
-    earliest_test: 2026-12-11
+    earliest_test: 2026-12-08   # moved from 2026-12-11 by user decision on 2026-12-08 IST, before any test ran
+    variants: >-   # fixed 2026-12-08 before running
+      2 = {LightGBM, logistic} x one feature set: the 37 baseline features + 10 multi-timeframe features
+      (features.MTF: r45, r120; 5m-scale and 15m-scale EMA gaps; 5m/15m-scale RSI; distance to rolling 15m and
+      60m high/low in 15m-vol units; position in the 60m range; new 15m highs minus new 15m lows over 60 min).
+      Label: floor-lock-trail floor 20 / stop 10 / trail 10 / 60 min; walk-forward 2024-09..2026-08, same as
+      docs/results/baseline.md; cost c30 = 5.5.
 
   - id: H-B2
     gate: B
@@ -29,7 +35,12 @@ hypotheses:
     measure: Direction AUC
     pass: Direction AUC >= baseline + 0.02
     registered: 2026-12-07
-    earliest_test: 2026-12-11
+    earliest_test: 2026-12-08   # moved from 2026-12-11 by user decision on 2026-12-08 IST, before any test ran
+    variants: >-   # fixed 2026-12-08 before running
+      2 = {LightGBM, logistic} x the 37 baseline features + 6 VIX features (features.VIXF: level, change over
+      5/15/60 min, change since the session's first VIX bar, z-score of level vs the prior 20 sessions' closes).
+      Baseline = the same model on the 37 features, same rows (sessions with VIX), same walk-forward: test months
+      2026-03..2026-08, expanding from 2025-11-27. Label and cost as H-B1. Day-blocked bootstrap CI reported.
 
   - id: H-V1
     gate: C
@@ -89,7 +100,7 @@ hypotheses:
     measure: Event hit rate vs base and vs time-of-day-matched random
     pass: Gate B trade rule
     registered: 2026-12-07
-    earliest_test: 2026-12-11
+    earliest_test: 2026-12-08   # moved from 2026-12-11 by user decision on 2026-12-08 IST, before any test ran
 
   - id: H-G1
     gate: with-candidate

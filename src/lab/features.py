@@ -80,3 +80,52 @@ FEATS = ["mins", "r1", "r3", "r5", "r15", "r30", "r60", "vol15", "vol60", "rng5"
          "dist_twap", "dist_twap_v", "twap_slope15", "ema_gap", "ema_gap_slope", "rsi14", "er30", "cross20",
          "or_w", "or_pos", "d_to_hi", "d_to_lo", "range_used", "d_pdh", "d_pdl", "d_pdc", "bar_pos", "dow",
          "expiry_day", "gap", "pd_rng_rel", "pd_ret", "trend5d", "adr20", "day_move"]
+
+
+MTF = ["r45", "r120", "ema_gap_5m", "ema_gap_15m", "rsi_5m", "rsi_15m", "d_hi15_v", "d_lo60_v",
+       "pos60", "hh_ll_60"]
+
+
+def add_mtf(df: pd.DataFrame) -> pd.DataFrame:
+    """H-B1 multi-timeframe group. Longer-scale EMAs/RSI run on the continuous 1m series (prior sessions
+    warm them up); rolling windows look back only. Needs build() columns (o, vol15)."""
+    df = df.copy()
+    c = df.close
+    g = df.groupby("day", sort=False)
+    for k in (45, 120):
+        df[f"r{k}"] = (c - g.close.shift(k)).fillna(c - df.o)
+    df["ema_gap_5m"] = ema(c, 45) - ema(c, 105)    # EMA 9/21 on 5-minute scale
+    df["ema_gap_15m"] = ema(c, 135) - ema(c, 315)  # EMA 9/21 on 15-minute scale
+    df["rsi_5m"] = rsi(c, 70)
+    df["rsi_15m"] = rsi(c, 210)
+    v = (df.vol15 * np.sqrt(15)).replace(0, np.nan)
+    hi15 = df.high.rolling(15, min_periods=1).max()
+    hi60 = df.high.rolling(60, min_periods=1).max()
+    lo60 = df.low.rolling(60, min_periods=1).min()
+    lo15 = df.low.rolling(15, min_periods=1).min()
+    df["d_hi15_v"] = (hi15 - c) / v
+    df["d_lo60_v"] = (c - lo60) / v
+    df["pos60"] = (c - lo60) / (hi60 - lo60).replace(0, np.nan)
+    new_hi = (df.high >= hi15.shift(1)).astype(float)
+    new_lo = (df.low <= lo15.shift(1)).astype(float)
+    df["hh_ll_60"] = (new_hi - new_lo).rolling(60, min_periods=1).sum()
+    return df
+
+
+VIXF = ["vix", "vix_ch5", "vix_ch15", "vix_ch60", "vix_ch_day", "vix_z20"]
+
+
+def add_vix(df: pd.DataFrame, vix: pd.DataFrame) -> pd.DataFrame:
+    """H-B2 VIX group; rows without a VIX bar at the same minute are dropped."""
+    v = vix[["ts", "close"]].rename(columns={"close": "vix"}).sort_values("ts")
+    v["vday"] = v.ts.dt.normalize()
+    gv = v.groupby("vday", sort=False)
+    for k in (5, 15, 60):
+        v[f"vix_ch{k}"] = v.vix - gv.vix.shift(k)
+    v["vix_ch_day"] = v.vix - gv.vix.transform("first")
+    dc = gv.vix.last()
+    mu = dc.rolling(20, min_periods=10).mean().shift(1)
+    sd = dc.rolling(20, min_periods=10).std().shift(1)
+    v = v.join(mu.rename("mu20"), on="vday").join(sd.rename("sd20"), on="vday")
+    v["vix_z20"] = (v.vix - v.mu20) / v.sd20
+    return df.merge(v[["ts"] + VIXF], on="ts", how="inner")
