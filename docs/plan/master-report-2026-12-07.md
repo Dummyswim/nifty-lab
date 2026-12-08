@@ -5,7 +5,7 @@
 (meta-audit) · **Code/data base:** `nifty-platform-dev`, branch `main2` @ `c382519`, database `nifty_dev`.
 
 This report does not take any of the four documents at their word. Every claim that could be checked against the
-data in `nifty_dev` was checked, with scripts in `master-report-scripts/` (section 11). Where the data cannot
+data in `nifty_dev` was checked, with scripts in `research/preview/` (section 11). Where the data cannot
 answer a question yet, the report says so and gives the date it can.
 
 ---
@@ -43,7 +43,7 @@ answer a question yet, the report says so and gives the date it can.
    the collector already receives depth and throws 4 of 5 levels away), and (c) **pre-registered tests** on that
    data on fixed dates (first: ~60 recorded sessions ≈ **19 Feb 2027**; a trade-level proof needs ~110 sessions,
    ≈ Jun 2027).
-7. **What gets built in the next 4 weeks** (section 8): a reproducible lab with one cost model, one labeller, one
+7. **What gets built in the next week, 7–14 Dec** (section 8): a reproducible lab with one cost model, one labeller, one
    walk-forward harness with a sealed holdout and a test ledger; a live **shadow logger** that records the
    movement forecast and model probabilities every minute and scores them nightly; and the depth-recording change.
    No order placement. No new indicators.
@@ -104,7 +104,7 @@ measured (sections 3–5) unless marked as a citation.
 | 20 | Balu pressure at a supply zone = breakout continuation (meta) | **T** | 4 events on one day is an anecdote; pre-registered as H-P1 with a pass rule |
 | 21 | Intraday drift is negative (implied by S1 short-side EV) | **R** | −6 pts/session, t = −0.98: not significant (S5) |
 | 22 | Index target vs premium target: decide now (auditor-audit C3) | **A** | Decided in section 6: label in index points, report premium via measured Δ and decay |
-| 23 | Kite has no historical bid/ask; record now (both audits) | **A — already recording since 26 Nov** | Extend to 5-level depth (section 8, W1) |
+| 23 | Kite has no historical bid/ask; record now (both audits) | **A — already recording since 26 Nov** | Extend to 5-level depth (section 8, W0 — done) |
 | 24 | Show "UNCALIBRATED" until reliability passes (auditor-audit C11) | **A** | Shadow logger prints calibration status per probability bucket |
 | 25 | 4-week roadmap ending in live 1-lot trading (meta) | **R** | No candidate exists to trade; live is gated behind Gates B–E (section 7) |
 
@@ -276,7 +276,7 @@ the answer flips with the overnight-variance convention (0.34 vs ~1.3). It needs
 
 ---
 
-## 6. Decisions this report makes (change any of them before W1 starts)
+## 6. Decisions this report makes (change any of them before D1, 8 Dec)
 
 | Decision | Choice | Why |
 |---|---|---|
@@ -308,24 +308,26 @@ Section 10 records your two decisions.
 - **Reads `nifty_dev` read-only** (a `lab_ro` Postgres role) and snapshots to Parquet
   (`data/snapshots/<date>/`). Every result cites its snapshot.
 - **Keeps the `nifty-platform` collector running** (it is the only source of forward data). The freeze allows
-  exactly one class of change in `nifty-platform`: data-capture fixes (W1 depth capture is one).
+  exactly one class of change in `nifty-platform`: data-capture fixes (the W0 depth capture is one).
 - Does not import `nifty-platform` engine code, with one exception: H-P1 runs the frozen `pine.balu_zone` engine
   through the platform CLI to get its events.
 
-### 7.3 Modules (≈10, each with a test that pins a number from this report)
+### 7.3 Modules (8, each with a test that pins a number from this report)
 
-| Module | Does | Done when |
-|---|---|---|
-| `data.py` | Snapshot export (index, VIX, closes, futures, option 1m, per-minute quote stats), trading calendar, expiry table, **seal guard** (refuses rows ≥ 2026-09-01 unless `--final` and logs the call) | Snapshot of today reproduces row counts in section 1 |
-| `labels.py` | Floor-lock-trail exit (default) and fixed triple barrier (comparison), index pts; stop checked first on each bar; a bar opening through the stop fills at its open; truncated at session end; premium labels from quotes (ask in, bid out) | S1 and S9 tables reproduced exactly (e.g. +20/−10/30 → 31.2 % / 63.5 % / 5.3 %; floor 20 lock → floor reached 33.3 %, avg +0.67) |
-| `features.py` | Point-in-time feature groups: price, volatility, structure, time, VIX; later flow, chain, depth | Truncation test: features at minute t identical when computed on data cut at t |
-| `costs.py` | Charges schedule (lot, lots, premium), measured spread by strike bucket, slippage, decay per minute, Δ by bucket → cost in premium and NIFTY points; futures | Returns 4.3–4.9 (15 min) and 5.5–6.6 (30 min) for the S3 snapshot |
-| `volfc.py` | Next-30-min movement forecast (log realised variance on past RV, VIX, time of day) | OOS R² ≥ 0.35 on the S4 split |
-| `validate.py` | Monthly expanding walk-forward, day-blocked, purge = horizon; AUC, Brier skill, decile calibration, direction-vs-magnitude AUC split, sequential trade sim, time-of-day-matched random baseline (1,000 draws), monthly P&L, top-3-day dependence | S2 numbers for +20/−10/30 within ±0.005 AUC |
-| `ledger.py` + `hypotheses.yml` | Pre-registration: id, statement, data, label, pass rule, registered date, earliest test date, variant count; appends results; refuses unregistered tests | Every result file has a ledger id |
-| `baseline.py` | The price-only model from S2, frozen as the "number to beat" | AUC and decile table stored |
-| `shadow.py` | During market hours, every minute: features, movement forecast, P(long), P(short), regime, cost, NO-TRADE reason, best ITM contract's quote → `shadow_predictions` (lab schema) | Runs a full session without gaps |
-| `score.py` | Nightly: fills realised labels and option-quote outcomes for the shadow rows; calibration by bucket; Beta-Binomial running hit rate; writes `reports/<date>.md` | Report for a replayed day matches `validate.py` on the same rows |
+Each module is promoted from the script in `research/preview/` that already produced its number (column "From"),
+not written from scratch; the test pins that number.
+
+| Module | From | Does | Done when |
+|---|---|---|---|
+| `data.py` | `extract.py`, `common.py` | Snapshot export (index, VIX, closes, futures, option 1m, per-minute quote stats), trading calendar, expiry table, **seal guard** (refuses rows ≥ 2026-09-01 unless `--final` and logs the call) | Snapshot of today reproduces row counts in section 1 |
+| `labels.py` | `common.py`, `s1`, `s9` | Floor-lock-trail exit (default) and fixed triple barrier (comparison), index pts; stop checked first on each bar; a bar opening through the stop fills at its open; truncated at session end; premium labels from quotes (ask in, bid out) | S1 and S9 tables reproduced exactly (e.g. +20/−10/30 → 31.2 % / 63.5 % / 5.3 %; floor 20 lock → floor reached 33.3 %, avg +0.67) |
+| `features.py` | `features.py` | Point-in-time feature groups: price, volatility, structure, time, VIX; later flow, chain, depth | Truncation test: features at minute t identical when computed on data cut at t |
+| `costs.py` | `s3` | Charges schedule (lot, lots, premium), measured spread by strike bucket, slippage, decay per minute, Δ by bucket → cost in premium and NIFTY points; futures | Returns 4.3–4.9 (15 min) and 5.5–6.6 (30 min) for the S3 snapshot |
+| `volfc.py` | `s4` | Next-30-min movement forecast (log realised variance on past RV, VIX, time of day) | OOS R² ≥ 0.35 on the S4 split |
+| `validate.py` | `s2`, `s7`, `s8` | Monthly expanding walk-forward, day-blocked, purge = horizon; AUC, Brier skill, decile calibration, direction-vs-magnitude AUC split, sequential trade sim, time-of-day-matched random baseline (1,000 draws), monthly P&L, top-3-day dependence. `--baseline` runs the frozen S2 price-only model, the "number to beat", and stores its AUC and decile table in `docs/results/baseline.md` | S2 numbers for +20/−10/30 within ±0.005 AUC |
+| `ledger.py` + `hypotheses.yml` | — | Pre-registration: id, statement, data, label, pass rule, registered date, earliest test date, variant count; appends results; refuses unregistered tests | Every result file has a ledger id |
+| `watch.py` (`lab watch`) | `s4` | During market hours, every minute: movement forecast and SKIP/OK verdict (day 3); then P(long), P(short), cost, NO-TRADE reason, best ITM contract's quote (day 6). Logs every row to `data/shadow/<date>.parquet`: the DB role is read-only, so nothing is written to `nifty_dev` | Runs a full session without gaps |
+| `score.py` | `labels.py` | Nightly: fills realised labels and option-quote outcomes for the shadow rows; calibration by bucket; Beta-Binomial running hit rate; writes `reports/<date>.md` | Report for a replayed day matches `validate.py` on the same rows |
 
 ### 7.4 Gates (quantified; nothing moves to the next stage without passing)
 
@@ -333,50 +335,59 @@ Section 10 records your two decisions.
 |---|---|---|---|
 | **A** Base rate | Is there an unconditional edge? | Any T/S/H with gross EV > cost | **Failed** (S1): all within ±0.4 pts |
 | **B** Price-only conditional | Can price history pick trades? | Walk-forward ≥ 24 months; net EV/trade > 0 at c15/c30; ≥ 100 trades; ≥ 60 % months positive; beats matched random (p < 0.05); top-decile calibration error < 3 points; positive on the sealed holdout | **Failing** (S2): top decile 34 % vs 52 % needed. Budget: **≤ 20 more registered variants**, then stop |
-| **C** New information | Do flow / OI / IV / depth add direction? | Incremental **direction** AUC ≥ +0.03 over `baseline.py`, day-blocked bootstrap 95 % CI excludes 0; then Gate B's trade rule on premium labels | Earliest **≈19 Feb 2027** (60 sessions from 26 Nov 2026, if every session is recorded); if the CI straddles the bar, extend to ~120 sessions (~Jun 2027), never add variants; depth: 60 sessions after capture starts (≈ early Apr 2027) |
+| **C** New information | Do flow / OI / IV / depth add direction? | Incremental **direction** AUC ≥ +0.03 over the frozen baseline (`validate.py --baseline`), day-blocked bootstrap 95 % CI excludes 0; then Gate B's trade rule on premium labels | Earliest **≈19 Feb 2027** (60 sessions from 26 Nov 2026, if every session is recorded); if the CI straddles the bar, extend to ~120 sessions (~Jun 2027), never add variants; depth: 60 sessions after capture starts (≈ early Apr 2027) |
 | **D** Premium reality | Does it survive real quotes? | Same trades re-labelled with ask-in/bid-out premium from recorded quotes: net > 0 with t ≥ 2; that needs ≈ 340 trades for a +1.5-pt edge (section 9) | After C; ≈ 110 recorded sessions (~Jun 2027) at 3 trades/day |
 | **E** Shadow | Does live match backtest? | ≥ 30 shadow sessions; realised hit rate inside the backtest's 95 % CI; net per trade within 1 SE | After D |
 | **F** Money | Trade 1 lot? | Your decision, with daily loss cap = 2 stop-outs and a kill switch | After E |
 
 ---
 
-## 8. Work plan (dated, each item has a measurable finish)
+## 8. Work plan: 1 week, 7–14 Dec 2026 (each item has a measurable finish)
 
-| Week | Item | Finish line (measurable) |
+The build fits in a week for three reasons. Every module is promoted from a `research/preview/` script that
+already produced its number (716 lines in total). `baseline` is a mode of `validate.py`, and the shadow logger is
+`lab watch` with more columns, not separate modules. Pre-registration happens on day 1, so the price-only tests
+can run on day 5. Items bound by the calendar (20 recorded sessions for costs, 20 live sessions for the filter
+scorecard) were never build work; they become dated checkpoints after the build.
+
+| Day | Item | Finish line (measurable) |
 |---|---|---|
-| **W0** (now) | Freeze: tag `main2-freeze-2026-12-07` on `c382519`; `docs/STATE.md` note "frozen; data-capture fixes only" | Tag exists; STATE says frozen |
-| W0 | Confirm both collectors run every session; pick `nifty_dev` as the research DB (740 index sessions vs 252; 248 recorded contracts per side vs 93 on `nifty`) | `collector_status` shows every session since 26 Nov |
-| **W1** | **Movement filter first:** `volfc.py` fitted on pre-seal data, live terminal readout (`lab watch`) reading `nifty_dev` each minute, verdict SKIP/OK, every row logged | Runs a full session; OOS R² ≥ 0.35 on the S4 split |
-| W1 | **Depth capture — DONE 7 Dec** (`main2` commit `c58b456`, migration 0011 applied to `nifty_dev`): all 5 bid/ask levels (price, qty, orders) for every full-mode tick (options and futures) in `tick_depth` | Still to verify: first session recorded; storage per session measured and < 1 GB |
-| W1 | `nifty-lab` repo, venv, `lab_ro` role, `data.py` snapshot + seal guard | Section 1 row counts reproduced |
-| W1 | `labels.py`, `costs.py` with tests | S1 and S3 tables reproduced |
-| **W2** | `features.py` (+ truncation test), `validate.py`, `baseline.py` | S2 +20/−10/30 AUC 0.536 ± 0.005 reproduced; direction AUC 0.51 ± 0.01 |
-| W2 | `ledger.py` + `hypotheses.yml` with all of section 9 registered and dated | File committed before any new test runs |
-| **W3** | `shadow.py` (adds P(long)/P(short), cost, best ITM quote to the W1 readout); `score.py` nightly, including the movement-filter scorecard | 5 consecutive sessions of shadow rows; nightly report generated |
-| W3 | Remaining price-only variants (≤ 20, registered): multi-timeframe features, VIX features, regime splits | Gate B result written to `docs/results/gate-B.md` with test count |
-| **W4** | Cost refresh from 20+ recorded sessions; first H-V1 descriptive (not a test) | `costs.py` constants dated; c15/c30 updated |
-| ≈19 Feb 2027 | Gate C first look: H-F1, H-F3, H-V1, H-O1 (registered list only) | `docs/results/gate-C-1.md`; ledger updated |
-| Apr 2027 | Gate C depth: H-F2 | `docs/results/gate-C-2.md` |
+| **W0** Mon 7 Dec | Freeze tag `main2-freeze-2026-12-07` on `c382519`; depth capture (`main2` `c58b456`, migration 0011); lab repo, plan, preview scripts | Done |
+| **D1** Mon 7–Tue 8 | venv; `lab_ro` role (**you run `scripts/create_lab_ro.sh`: it asks for the DB admin password**); `data.py` snapshot + seal guard; `hypotheses.yml` + `ledger.py`; `labels.py`. After the 8 Dec close: first depth session in `tick_depth`, storage measured; `collector_status` shows every session since 26 Nov | Section 1 row counts; seal-guard and ledger tests; S1 and S9 tables reproduced exactly; depth < 1 GB/session |
+| **D2** Wed 9 | `costs.py`; `volfc.py` + `lab watch` (forecast, quintile, P(range ≥ 20/30/40), SKIP/OK, logged) | Costs 4.3–4.9 (15 min) / 5.5–6.6 (30 min); OOS R² ≥ 0.35 on the S4 split; runs the 9 Dec session live |
+| **D3** Thu 10 | `features.py` (+ truncation test), `validate.py` core walk-forward | Truncation test green; S2 +20/−10/30 AUC 0.536 ± 0.005 |
+| **D4** Fri 11 | `validate.py` rest (direction/magnitude split, matched random, monthly P&L, top-3-day), `--baseline` stored; `lab watch` adds P(long)/P(short), cost, NO-TRADE reason, best ITM quote; `score.py` nightly | Direction AUC 0.51 ± 0.01; `docs/results/baseline.md`; replayed day matches `validate.py`; first nightly report |
+| **D5** Mon 14 | Registered price-only tests H-B1, H-B2, H-P1 (budget ≤ 20 variants; spend more only if one shows lift); Gate B verdict | Each result in `docs/results/` with its variant count; `docs/results/gate-B.md`; 4 consecutive sessions of watch rows (9–14 Dec), the 5th on 15 Dec |
 
-Each item stays small enough for one working session, like the C-chunks in `nifty-platform`.
+There is no slack: if `validate.py` does not reproduce S2 by D4, D4–D5 slide into the next week. The live readout
+(D2) and pre-registration (D1) do not depend on it.
+
+**Checkpoints after the build** (a script run each, no new modules):
+
+| Date | Item | Finish line |
+|---|---|---|
+| ≈ 23 Dec 2026 | Cost refresh from 20 recorded option sessions; first H-V1 descriptive (not a test) | `costs.py` constants dated; c15/c30 updated |
+| ≈ 7 Jan 2027 | Movement filter: 20 live sessions of SKIP/OK (section 10.2) | Live P(range ≥ 40), top-3 quintiles ≥ 2× bottom-2 |
+| ≈ 19 Feb 2027 | Gate C first look: H-F1, H-F3, H-V1, H-O1 (registered list only) | `docs/results/gate-C-1.md`; ledger updated |
+| Apr 2027 | Gate C depth: H-F2 | `docs/results/gate-C-2.md` |
 
 ---
 
-## 9. Pre-registered hypotheses (to be copied into `hypotheses.yml` in W2)
+## 9. Pre-registered hypotheses (registered in `hypotheses.yml` on D1)
 
 Every test uses the floor-lock-trail exit (section 6: floor +20 ATM / +15 ITM, stop −10, trail 10, 60 min), the default ITM 75–150 option, c15/c30
 costs, and the pass rule of its gate. Effects are stated as numbers so a fail is unambiguous.
 
 | Id | Hypothesis | Data | Measure | Pass | Earliest test |
 |---|---|---|---|---|---|
-| H-B1 | Multi-timeframe price features (5m/15m returns, structure) add direction | NIFTY 1m, pre-seal | Direction AUC | ≥ 0.54 and Gate B trade rule | W3 |
-| H-B2 | VIX level/change adds direction | VIX 1m (187 pre-seal sessions) | Direction AUC | ≥ +0.02 over baseline | W3 |
+| H-B1 | Multi-timeframe price features (5m/15m returns, structure) add direction | NIFTY 1m, pre-seal | Direction AUC | ≥ 0.54 and Gate B trade rule | D5 |
+| H-B2 | VIX level/change adds direction | VIX 1m (187 pre-seal sessions) | Direction AUC | ≥ +0.02 over baseline | D5 |
 | H-V1 | ATM/ITM option P&L is positive when the movement forecast is in its top quintile (buy movement where it is under-priced) | Recorded quotes + `volfc` | Mean 30-min straddle P&L (ask/bid), non-overlapping windows, top quintile | > 0 with day-blocked bootstrap CI excluding 0, ≥ 120 windows | ≈19 Feb 2027 |
 | H-F1 | Futures tick-rule signed volume (last 5/15 min) adds direction | Ticks `last_qty`, futures | Incremental direction AUC | ≥ +0.03, CI excludes 0 | ≈19 Feb 2027 |
-| H-F2 | 5-level book imbalance on futures adds direction | Depth (from W1) | Incremental direction AUC | ≥ +0.03 | ~Apr 2027 |
+| H-F2 | 5-level book imbalance on futures adds direction | Depth (from W0) | Incremental direction AUC | ≥ +0.03 | ~Apr 2027 |
 | H-F3 | `total_buy_qty − total_sell_qty` change on futures adds direction | Ticks | Incremental direction AUC | ≥ +0.03 | ≈19 Feb 2027 |
 | H-O1 | 5-min change in ATM ±3 OI and in CE−PE IV adds direction | Option ticks/1m | Incremental direction AUC | ≥ +0.03 | ≈19 Feb 2027 |
-| H-P1 | Balu high-imbalance bars at a **supply** zone continue up (meta-audit fix #2) | Frozen `pine.balu_zone` 5m events, 739 sessions | Event hit rate vs base and vs matched random | Gate B trade rule | W3 |
+| H-P1 | Balu high-imbalance bars at a **supply** zone continue up (meta-audit fix #2) | Frozen `pine.balu_zone` 5m events, 739 sessions | Event hit rate vs base and vs matched random | Gate B trade rule | D5 |
 | H-G1 | The movement gate (skip bottom 40 % forecast) raises net per trade of any candidate by ≥ 1 pt | Applies to any candidate that passes B or C | Net per trade with/without gate | ≥ +1.0 pt, CI excludes 0 | With the candidate |
 
 **Sample sizes (why these dates).** A non-overlapping 30-min ATM straddle P&L has a standard deviation of
@@ -399,7 +410,7 @@ variant; results report "N tested, ~0.05 × N expected to pass by luck".
    the floor**; base rate 33 %. ITM floor 15 → winners +16.6, cost ≈ 5 → **≈ 56 %**; base rate 40 %. The gap is
    still ≈ 15 points of hit rate, and only new information (Gate C) can close it.
 2. **Decided (7 Dec): measure until Feb 2027, and use the movement forecast now as a NO-TRADE filter on your own
-   trades.** So `volfc.py` and a live readout move forward to W1–W2 (section 8). The readout, every minute
+   trades.** So `volfc.py` and a live readout move forward to D2 (section 8). The readout, every minute
    during the session: forecast 30-min range, its quintile against the last 20 sessions, P(range ≥ 20 / ≥ 30 / ≥ 40),
    and a verdict: **SKIP** in quintiles 1–2 (P(30-min range ≥ 40) ≈ 19–31 %), **OK** in 3–5. Every verdict is logged
    and scored nightly, so after 20 sessions you can see whether it held live (pass: live P(range ≥ 40) in the
@@ -409,7 +420,7 @@ variant; results report "N tested, ~0.05 × N expected to pass by luck".
 
 ## 11. Reproduce
 
-Scripts in `master-report-scripts/` (copied from the session scratchpad), Python 3.12 + numpy, pandas, pyarrow,
+Scripts in `research/preview/`, Python 3.12 + numpy, pandas, pyarrow,
 scikit-learn, lightgbm, psycopg:
 
 | Script | Produces |

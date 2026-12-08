@@ -1,0 +1,102 @@
+# Pre-registered hypotheses (plan section 9). Registered before any test runs; do not edit a
+# registered entry after its first result -- add a new id instead. ledger.py refuses ids not here,
+# tests before earliest_test, and variants past the budget.
+#
+# Common to every test: floor-lock-trail exit (floor +20 ATM / +15 ITM 75-150, stop -10, trail 10,
+# max 60 min), default option ITM 75-150 nearest weekly, costs c15 = 4.5 / c30 = 5.5 NIFTY pts at 1 lot,
+# and the pass rule of its gate (plan 7.4).
+
+budgets:
+  price_only: 20          # total variants across H-B* (Gate B), then stop
+  forward_per_date: 10    # variants per forward-data test date (Gate C)
+
+hypotheses:
+  - id: H-B1
+    gate: B
+    budget: price_only
+    statement: Multi-timeframe price features (5m/15m returns, structure) add direction
+    data: NIFTY 1m, pre-seal
+    measure: Direction AUC
+    pass: Direction AUC >= 0.54 and Gate B trade rule
+    registered: 2026-12-07
+    earliest_test: 2026-12-11
+
+  - id: H-B2
+    gate: B
+    budget: price_only
+    statement: VIX level/change adds direction
+    data: VIX 1m (187 pre-seal sessions)
+    measure: Direction AUC
+    pass: Direction AUC >= baseline + 0.02
+    registered: 2026-12-07
+    earliest_test: 2026-12-11
+
+  - id: H-V1
+    gate: C
+    budget: forward_per_date
+    statement: ATM/ITM option P&L is positive when the movement forecast is in its top quintile
+    data: Recorded quotes + volfc
+    measure: Mean 30-min straddle P&L (ask in / bid out), non-overlapping windows, top forecast quintile
+    pass: Mean > 0 with day-blocked bootstrap 95% CI excluding 0, >= 120 windows
+    registered: 2026-12-07
+    earliest_test: 2027-02-19
+
+  - id: H-F1
+    gate: C
+    budget: forward_per_date
+    statement: Futures tick-rule signed volume (last 5/15 min) adds direction
+    data: Ticks last_qty, futures
+    measure: Incremental direction AUC over the frozen baseline
+    pass: ">= +0.03, day-blocked bootstrap 95% CI excludes 0"
+    registered: 2026-12-07
+    earliest_test: 2027-02-19
+
+  - id: H-F2
+    gate: C
+    budget: forward_per_date
+    statement: 5-level book imbalance on futures adds direction
+    data: tick_depth (capture from 2026-12-08)
+    measure: Incremental direction AUC over the frozen baseline
+    pass: ">= +0.03, day-blocked bootstrap 95% CI excludes 0"
+    registered: 2026-12-07
+    earliest_test: 2027-04-01   # 60 sessions after depth capture starts; recheck date from the calendar
+
+  - id: H-F3
+    gate: C
+    budget: forward_per_date
+    statement: total_buy_qty - total_sell_qty change on futures adds direction
+    data: Ticks, futures
+    measure: Incremental direction AUC over the frozen baseline
+    pass: ">= +0.03, day-blocked bootstrap 95% CI excludes 0"
+    registered: 2026-12-07
+    earliest_test: 2027-02-19
+
+  - id: H-O1
+    gate: C
+    budget: forward_per_date
+    statement: 5-min change in ATM +-3 OI and in CE-PE IV adds direction
+    data: Option ticks / 1m
+    measure: Incremental direction AUC over the frozen baseline
+    pass: ">= +0.03, day-blocked bootstrap 95% CI excludes 0"
+    registered: 2026-12-07
+    earliest_test: 2027-02-19
+
+  - id: H-P1
+    gate: B
+    budget: price_only
+    statement: Balu high-imbalance bars at a supply zone continue up (meta-audit fix 2)
+    data: Frozen pine.balu_zone 5m events, 739 sessions (pre-seal part only)
+    measure: Event hit rate vs base and vs time-of-day-matched random
+    pass: Gate B trade rule
+    registered: 2026-12-07
+    earliest_test: 2026-12-11
+
+  - id: H-G1
+    gate: with-candidate
+    budget: forward_per_date
+    statement: The movement gate (skip bottom 40% forecast) raises net per trade of a candidate by >= 1 pt
+    data: Any candidate that passes Gate B or C
+    measure: Net per trade with vs without the gate
+    pass: ">= +1.0 pt, CI excludes 0"
+    registered: 2026-12-07
+    earliest_test: null     # runs only with a candidate
