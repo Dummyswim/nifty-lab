@@ -49,6 +49,6 @@ def test_section1_row_counts():
 
 
 @pytest.mark.skipif(not (SNAP / "manifest.json").exists(), reason="snapshot 2026-12-07 not exported")
-def test_pre_seal_sessions_674():
+def test_pre_seal_full_sessions_674():
     nifty = data.with_session_cols(data.load("nifty", SNAP))
-    assert nifty.day.nunique() == 674
+    assert sum(1 for _ in data.sessions(nifty)) == 674  # full sessions (>= 360 bars); 675 calendar days

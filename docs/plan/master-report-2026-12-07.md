@@ -187,6 +187,9 @@ through a stop fills at its open (an earlier run without this rule overstated *l
 | 30 / 15 / 15 / 60 | fixed | 35.2 % | 27.3 | 30 | 30 | +0.07 | 17.5 |
 | 30 / 15 / 15 / 60 | lock | 30.3 % | 29.0 | 39.4 | 248 | +0.65 | 18.1 |
 
+For *fixed* rows the "Floor reached" column is the share of trades closing above zero; the share reaching the floor
+is 33.3 % (floor 20), checked by `tests/test_labels.py` on 7 Dec.
+
 Lock minus fixed, per trading day: **+0.55** (floor 20), **+0.61** (floor 15), **+0.58** (floor 30) NIFTY pts per
 trade; better on 74 %, 78 %, 62 % of days; positive in every year 2023–2026; +0.50 to +0.56 after removing the 10
 best days. A longer hold (120 min) or wider trail (15) adds nothing. **Adopted as the default exit.** *Lock* is

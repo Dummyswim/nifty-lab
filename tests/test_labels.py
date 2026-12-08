@@ -80,9 +80,17 @@ def test_s1_base_rate_20_10_30(nifty):
     assert round(shares[0] * 100, 1) == 5.3
 
 
-@pytest.mark.parametrize("A,mode,reached,avg", [(20, "lock", 33.3, 0.67), (20, "fixed", 34.0, 0.12),
-                                                (15, "lock", 40.1, 0.67)])
+@pytest.mark.parametrize("A,mode,reached,avg", [(20, "lock", 33.3, 0.67), (15, "lock", 40.1, 0.67)])
 def test_s9_floor_lock_trail(nifty, A, mode, reached, avg):
     r = labels.floor_lock_trail(nifty, A=A, S=10, D=10, H=60, mode=mode)
     assert round(r.reached.mean() * 100, 1) == reached
     assert round(r.pnl.mean(), 2) == avg
+
+
+def test_s9_fixed_20(nifty):
+    # the S9 table's "floor reached" for fixed rows is the share of trades closing > 0 (34.0 %);
+    # the share hitting the +20 target is 33.3 %
+    r = labels.floor_lock_trail(nifty, A=20, S=10, D=10, H=60, mode="fixed")
+    assert round((r.pnl > 0).mean() * 100, 1) == 34.0
+    assert round(r.reached.mean() * 100, 1) == 33.3
+    assert round(r.pnl.mean(), 2) == 0.12 and round(r.held.mean(), 1) == 9.2
