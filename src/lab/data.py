@@ -17,6 +17,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[2]
 DATA = Path(os.environ.get("LAB_DATA", ROOT / "data"))
 SEAL = pd.Timestamp("2026-09-01")
+FORWARD = pd.Timestamp("2026-11-26")  # first recorded option session: the forward sample starts here
 SEALED = {"nifty", "vix"}  # price-only inputs; forward data (options, futures) starts after SEAL by design
 
 NIFTY = "kite:NSE:NIFTY 50"
@@ -142,14 +143,18 @@ def _log_final(name: str, snap: Path, why: str) -> None:
                             "snapshot": str(snap), "git": _git_commit(), "why": why}) + "\n")
 
 
-def load(name: str, snap: Path | str | None = None, final: bool = False, why: str = "") -> pd.DataFrame:
-    """Load a snapshot table. Sealed tables (nifty, vix) stop before SEAL unless final=True (logged)."""
+def load(name: str, snap: Path | str | None = None, final: bool = False, why: str = "",
+         forward: bool = False) -> pd.DataFrame:
+    """Load a snapshot table. Sealed tables (nifty, vix) stop before SEAL unless final=True (logged).
+    forward=True gives only the forward sample (>= FORWARD), for option-quote work, never for price-only models."""
     snap = Path(snap) if snap else latest_snapshot()
     df = pd.read_parquet(snap / f"{name}.parquet")
     if "ts" in df.columns:
         df["ts"] = pd.to_datetime(df["ts"])
     if name in SEALED:
-        if final:
+        if forward:
+            df = df[df["ts"] >= FORWARD]
+        elif final:
             if not why:
                 raise ValueError("final=True needs a reason (why=...)")
             _log_final(name, snap, why)

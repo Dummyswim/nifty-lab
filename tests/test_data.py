@@ -52,3 +52,8 @@ def test_section1_row_counts():
 def test_pre_seal_full_sessions_674():
     nifty = data.with_session_cols(data.load("nifty", SNAP))
     assert sum(1 for _ in data.sessions(nifty)) == 674  # full sessions (>= 360 bars); 675 calendar days
+
+
+def test_forward_window_excludes_holdout(snap):
+    df = data.load("nifty", snap, forward=True)
+    assert df.ts.min() >= data.FORWARD and len(df) == 1
