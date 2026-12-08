@@ -15,6 +15,8 @@ def main(argv: list[str] | None = None) -> None:
     f.add_argument("--snapshot", default=None)
     w = sub.add_parser("watch", help="live movement forecast + SKIP/OK each minute (read-only)")
     w.add_argument("--once", action="store_true", help="print the latest readout and exit")
+    v = sub.add_parser("validate", help="walk-forward harness")
+    v.add_argument("--baseline", action="store_true", help="freeze the price-only baseline (docs/results/baseline.md)")
     a = ap.parse_args(argv)
 
     if a.cmd == "snapshot":
@@ -32,6 +34,11 @@ def main(argv: list[str] | None = None) -> None:
         m.trained_on += f", snapshot {snap.name if hasattr(snap, 'name') else snap}"
         m.save(data.ROOT / "models" / "volfc.json")
         print("saved models/volfc.json:", m.trained_on, [round(c, 3) for c in m.coef])
+    elif a.cmd == "validate":
+        from lab import validate
+        if not a.baseline:
+            ap.error("only --baseline for now; hypothesis runs go through the ledger")
+        print(validate.run_baseline())
     elif a.cmd == "watch":
         from lab import watch
         watch.run(once=a.once)
