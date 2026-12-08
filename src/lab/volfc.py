@@ -37,6 +37,14 @@ def frame(nifty: pd.DataFrame, vix: pd.DataFrame, targets: bool = True, full_onl
     df["pv"] = df.r.pow(2).groupby(df.day).transform(lambda s: s.rolling(K, min_periods=K).sum())
     df["iv"] = (df.close * df.vix / 100) ** 2 / TRADING_MIN * K
     df["bucket"] = (df.mins + 9 * 60 + 15) // 30 * 30
+    # early-session inputs (09:20-09:44, before 30 bars exist): today's variance so far scaled to 30 bars,
+    # the previous session's last-30-minute variance, and the opening gap
+    k = g.cumcount()  # number of 1m changes so far today
+    df["pv_sofar"] = df.r.pow(2).groupby(df.day).cumsum() * K / k.where(k > 0)
+    last = df.groupby("day").agg(pv_last=("pv", "last"), c_last=("close", "last"), o_first=("open", "first"))
+    last["pv_prev"] = last.pv_last.shift(1)
+    last["gap"] = (last.o_first - last.c_last.shift(1)).abs()
+    df = df.join(last[["pv_prev", "gap"]], on="day")
     if targets:
         df["fv"] = g.r.transform(lambda s: (s ** 2)[::-1].rolling(K, min_periods=K).sum()[::-1].shift(-1))
         df["fmove"] = g.close.shift(-K) - df.close
@@ -52,6 +60,15 @@ def rows(df: pd.DataFrame) -> pd.DataFrame:
     return d[(d.pv > 0) & (d.fv > 0)].copy()
 
 
+EARLY_MINS = (5, 29)  # 09:20-09:44
+EARLY_R2_MIN = 0.30   # switched on only if OOS R2 on the S4 split reaches this (fixed 8 Dec before fitting)
+
+
+def early_rows(df: pd.DataFrame) -> pd.DataFrame:
+    d = df[df.mins.between(*EARLY_MINS) & df.fv.notna()]
+    return d[(d.pv_sofar > 0) & (d.fv > 0) & (d.pv_prev > 0) & d.gap.notna()].copy()
+
+
 @dataclass
 class Model:
     coef: list[float]
@@ -59,10 +76,14 @@ class Model:
     bins: list[float]                    # forecast bin edges (log variance)
     table: dict[str, list[float]] = field(default_factory=dict)  # per bin: median range, P(range>=X)
     trained_on: str = ""
+    kind: str = "main"  # main: 30 bars of history; early: 09:20-09:44 inputs
 
     def _X(self, d: pd.DataFrame) -> np.ndarray:
         tod_mean = float(np.mean(list(self.tod.values())))
         t = d.bucket.map({int(k): v for k, v in self.tod.items()}).fillna(tod_mean)
+        if self.kind == "early":
+            return np.c_[np.ones(len(d)), np.log(d.pv_sofar), np.log(d.pv_prev), np.log1p(d.gap),
+                         np.log(d.iv), t]
         return np.c_[np.ones(len(d)), np.log(d.pv), np.log(d.iv), t]
 
     def predict(self, d: pd.DataFrame) -> np.ndarray:
@@ -85,10 +106,10 @@ class Model:
         return cls(**m)
 
 
-def fit(tr: pd.DataFrame) -> Model:
+def fit(tr: pd.DataFrame, kind: str = "main") -> Model:
     tr = tr.assign(lfv=np.log(tr.fv))
     tod = tr.groupby("bucket").lfv.mean()
-    m = Model(coef=[0, 0, 0, 0], tod={int(k): float(v) for k, v in tod.items()}, bins=[])
+    m = Model(coef=[0, 0, 0, 0], tod={int(k): float(v) for k, v in tod.items()}, bins=[], kind=kind)
     m.coef = [float(x) for x in np.linalg.lstsq(m._X(tr), tr.lfv, rcond=None)[0]]
     p = m.predict(tr)
     edges = np.quantile(p, np.linspace(0, 1, NBINS + 1))
