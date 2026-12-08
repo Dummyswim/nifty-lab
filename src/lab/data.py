@@ -190,3 +190,25 @@ def expiries(instruments: pd.DataFrame) -> pd.DataFrame:
     e = opt.groupby("expiry").agg(contracts=("instrument_id", "size")).reset_index()
     e["expiry"] = pd.to_datetime(e["expiry"])
     return e.sort_values("expiry").reset_index(drop=True)
+
+
+_LIVE = """
+select distinct on (bar_start_utc) (bar_start_utc at time zone 'Asia/Kolkata') ts, open, high, low, close
+from bars where instrument_id = %(iid)s and timeframe = '1m' and finalized
+  and bar_start_utc >= now() - %(days)s * interval '1 day'
+order by bar_start_utc, revision desc
+"""
+
+
+def live_bars(conn, iid: str, days: int = 40) -> pd.DataFrame:
+    """LIVE READOUT ONLY: finalized 1m bars of the last `days` calendar days, straight from nifty_dev.
+    These rows feed the minute-by-minute readout and its logged forecasts; they are never written to a
+    snapshot and never used to fit or test a price-only model (that goes through load() and the seal)."""
+    with conn.cursor() as cur:
+        cur.execute(_LIVE, {"iid": iid, "days": days})
+        cols = [d.name for d in cur.description]
+        df = pd.DataFrame(cur.fetchall(), columns=cols)
+    for c in ("open", "high", "low", "close"):
+        df[c] = df[c].astype(float)
+    df["ts"] = pd.to_datetime(df["ts"])
+    return with_session_cols(df)
