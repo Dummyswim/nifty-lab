@@ -202,3 +202,50 @@ def run_baseline(snap=None) -> str:
     (data.ROOT / "docs" / "results" / "baseline.json").write_text(json.dumps(
         {"snapshot": snap.name, "commit": commit, "metrics": summary}, indent=1))
     return str(path)
+
+
+def fit_live(snap=None, name: str = "FLT20S10H60") -> dict:
+    """Fit the baseline LightGBM per side on ALL pre-seal rows (for the shadow readout only) and save it
+    to models/. Same features, label and settings as the frozen baseline; no tuning."""
+    import json
+    kind, T, S, H, cost, evm = BASELINES[name]
+    snap = snap or data.latest_snapshot()
+    sides = price_only_setup(snap, T=T, S=S, H=H, label=kind)
+    out = data.ROOT / "models"
+    out.mkdir(exist_ok=True)
+    meta = {"name": name, "snapshot": snap.name, "commit": data._git_commit(), "features": features.FEATS,
+            "T": T, "S": S, "H": H, "cost": cost, "sides": {}}
+    warnings.filterwarnings("ignore")
+    for sd, d in sides.items():
+        tr = d.iloc[::2]
+        y = tr.out.map({-1: 0, 0: 1, 1: 2})
+        m = lgb.LGBMClassifier(**GBM).fit(tr[features.FEATS], y)
+        fn = f"dir_{name}_{'long' if sd == 1 else 'short'}.txt"
+        m.booster_.save_model(str(out / fn))
+        meta["sides"][str(sd)] = {"model": fn, "v_hit": float(tr[tr.out == 1].pnl.mean()),
+                                  "v_stop": float(tr[tr.out == -1].pnl.mean()),
+                                  "v_tmo": float(tr[tr.out == 0].pnl.mean()),
+                                  "rows": int(len(tr)), "last_day": str(tr.day.max().date())}
+    (out / f"dir_{name}.json").write_text(json.dumps(meta, indent=1))
+    return meta
+
+
+class LiveDirection:
+    """Shadow-only P(long)/P(short) and EV from the frozen baseline model."""
+
+    def __init__(self, name: str = "FLT20S10H60"):
+        import json
+        d = data.ROOT / "models"
+        self.meta = json.loads((d / f"dir_{name}.json").read_text())
+        self.boosters = {int(sd): lgb.Booster(model_file=str(d / m["model"])) for sd, m in self.meta["sides"].items()}
+
+    def predict(self, feat_row: pd.DataFrame) -> dict:
+        x = feat_row[self.meta["features"]]
+        r = {}
+        for sd, b in self.boosters.items():
+            p = b.predict(x)[0]  # classes: 0 stop, 1 timeout, 2 hit
+            m = self.meta["sides"][str(sd)]
+            k = "long" if sd == 1 else "short"
+            r[f"p_{k}"] = float(p[2])
+            r[f"ev_{k}"] = float(p[2] * m["v_hit"] + p[0] * m["v_stop"] + p[1] * m["v_tmo"])
+        return r

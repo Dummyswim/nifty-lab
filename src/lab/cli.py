@@ -17,6 +17,9 @@ def main(argv: list[str] | None = None) -> None:
     w.add_argument("--once", action="store_true", help="print the latest readout and exit")
     v = sub.add_parser("validate", help="walk-forward harness")
     v.add_argument("--baseline", action="store_true", help="freeze the price-only baseline (docs/results/baseline.md)")
+    v.add_argument("--fit-live", action="store_true", help="fit the baseline on all pre-seal rows for the shadow readout")
+    sc = sub.add_parser("score", help="score a session's watch log -> data/reports/<date>.md")
+    sc.add_argument("--date", default=str(dt.date.today()))
     a = ap.parse_args(argv)
 
     if a.cmd == "snapshot":
@@ -36,9 +39,16 @@ def main(argv: list[str] | None = None) -> None:
         print("saved models/volfc.json:", m.trained_on, [round(c, 3) for c in m.coef])
     elif a.cmd == "validate":
         from lab import validate
-        if not a.baseline:
-            ap.error("only --baseline for now; hypothesis runs go through the ledger")
-        print(validate.run_baseline())
+        if a.fit_live:
+            m = validate.fit_live()
+            print("saved models/dir_%s.*" % m["name"], {k: v["last_day"] for k, v in m["sides"].items()})
+        elif a.baseline:
+            print(validate.run_baseline())
+        else:
+            ap.error("--baseline or --fit-live; hypothesis runs go through the ledger")
+    elif a.cmd == "score":
+        from lab import score
+        print(score.run(a.date))
     elif a.cmd == "watch":
         from lab import watch
         watch.run(once=a.once)

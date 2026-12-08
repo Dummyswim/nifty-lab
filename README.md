@@ -26,11 +26,12 @@ Kite ─► nifty-platform collector (frozen app, tag main2-freeze-2026-12-07) �
 | Day | Item | State |
 |---|---|---|
 | W0 | Freeze tag, repo, plan and scripts; depth capture (`main2` c58b456) | done |
-| D1 | venv, `lab_ro` role, snapshot + seal guard, `hypotheses.yml` + ledger, labels | in progress |
-| D2 | costs; movement forecast + terminal readout (`lab watch`) | |
-| D3 | features, walk-forward | |
-| D4 | frozen baseline; readout adds model probabilities and cost; nightly scorer | |
-| D5 | registered price-only tests; Gate B verdict | |
+| D1 | venv, `lab_ro` role, snapshot + seal guard, `hypotheses.yml` + ledger, labels | done 7 Dec (section 1, S1, S9 reproduced) |
+| D2 | costs; movement forecast + terminal readout (`lab watch`) | done 7 Dec (S3, S4 reproduced) |
+| D3 | features, walk-forward | done 7 Dec (S2 reproduced) |
+| D4 | frozen baseline; readout adds model probabilities and cost; nightly scorer | done 7 Dec (`docs/results/baseline.md`) |
+| D5 | registered price-only tests H-B1, H-B2, H-P1; Gate B verdict | from 11 Dec (registered earliest date) |
+| — | first live session of `lab watch`; first nightly score; depth size | 8 Dec |
 
 ## Setup
 
@@ -38,5 +39,15 @@ Kite ─► nifty-platform collector (frozen app, tag main2-freeze-2026-12-07) �
 python3.12 -m venv .venv && .venv/bin/pip install -e '.[dev]'
 bash scripts/create_lab_ro.sh      # once; asks for the nifty_dev admin password, writes .env
 .venv/bin/lab snapshot --asof 2026-12-07
-.venv/bin/pytest -q
+.venv/bin/lab fit-volfc                       # movement model -> models/volfc.json
+.venv/bin/lab validate --baseline             # frozen price-only baseline (~6 min) -> docs/results/
+.venv/bin/lab validate --fit-live             # baseline refit on all pre-seal rows for the readout
+.venv/bin/pytest -q                           # LAB_SLOW=1 adds the full S2 rerun (~2.5 min)
+```
+
+## Every session
+
+```
+.venv/bin/lab watch                 # 09:15-15:31, one line per minute (first readout 09:45), logs data/shadow/
+.venv/bin/lab score --date YYYY-MM-DD   # after the close -> data/reports/<date>.md
 ```

@@ -2,7 +2,7 @@
 name = "nifty-lab"
 version = "0.1.0"
 requires-python = ">=3.12,<3.13"
-dependencies = ["numpy", "pandas", "pyarrow", "scikit-learn", "lightgbm", "psycopg[binary]", "pyyaml"]
+dependencies = ["numpy", "pandas", "pyarrow", "scikit-learn", "lightgbm", "psycopg[binary]", "pyyaml", "scipy"]
 
 [project.optional-dependencies]
 dev = ["pytest"]
