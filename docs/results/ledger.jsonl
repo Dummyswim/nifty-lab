@@ -1,2 +1,4 @@
 {"id": "H-B1", "date": "2026-12-08", "variants": 2, "result": "docs/results/H-B1.md", "verdict": "fail", "snapshot": "2026-12-07", "git": "6aab090"}
 {"id": "H-B2", "date": "2026-12-08", "variants": 2, "result": "docs/results/H-B2.md", "verdict": "fail", "snapshot": "2026-12-07", "git": "6aab090"}
+{"id": "H-P1", "date": "2026-12-08", "variants": 1, "result": "docs/results/H-P1.md", "verdict": "fail", "snapshot": "2026-12-07", "git": "6522003"}
+{"id": "H-P1", "date": "2026-12-08", "variants": 0, "result": "docs/results/H-P1.md", "verdict": "fail", "snapshot": "2026-12-07", "git": "6522003"}

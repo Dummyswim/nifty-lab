@@ -30,7 +30,7 @@ Kite ─► nifty-platform collector (frozen app, tag main2-freeze-2026-12-07) �
 | D2 | costs; movement forecast + terminal readout (`lab watch`) | done 7 Dec (S3, S4 reproduced) |
 | D3 | features, walk-forward | done 7 Dec (S2 reproduced) |
 | D4 | frozen baseline; readout adds model probabilities and cost; nightly scorer | done 7 Dec (`docs/results/baseline.md`) |
-| D5 | registered price-only tests H-B1, H-B2, H-P1; Gate B verdict | from 11 Dec (registered earliest date) |
+| D5 | registered price-only tests H-B1, H-B2, H-P1; Gate B verdict | done 8 Dec: all FAIL, 5 of 20 variants (`docs/results/gate-B.md`) |
 | — | first live session of `lab watch`; first nightly score; depth size | 8 Dec |
 
 ## Setup

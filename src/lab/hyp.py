@@ -38,11 +38,10 @@ def direction_diff_ci(P_new: pd.DataFrame, P_base: pd.DataFrame, k: str, B: int 
     """Direction AUC (new - base) on the same rows, with a day-blocked bootstrap 95 % CI."""
     i1, y1, s1 = _dir_arrays(P_new, k)
     i0, y0, s0 = _dir_arrays(P_base, k)
-    m = i1.merge(i0.reset_index(), on=["day", "i"], how="inner")
-    sel1 = m.index.to_numpy() if len(m) == len(i1) else i1.reset_index().merge(i0, on=["day", "i"])["index"].to_numpy()
-    j0 = m["index"].to_numpy()
-    y, a, b, days = y1[sel1], s1[sel1], s0[j0], m.day.to_numpy()
-    assert (y == y0[j0]).all()
+    m = i1.assign(j1=np.arange(len(i1))).merge(i0.assign(j0=np.arange(len(i0))), on=["day", "i"])
+    j1, j0 = m.j1.to_numpy(), m.j0.to_numpy()
+    y, a, b, days = y1[j1], s1[j1], s0[j0], m.day.to_numpy()
+    assert (y == y0[j0]).all(), "new and base predictions must share outcomes (same rows, same label)"
     diff = roc_auc_score(y, a) - roc_auc_score(y, b)
     rng = np.random.default_rng(SEED)
     ud, inv = np.unique(days, return_inverse=True)
@@ -171,3 +170,83 @@ def run_hb2(snap=None) -> str:
               "Direction AUC lift must be ≥ +0.02 over the same-rows baseline." if not passed else
               "Lift ≥ +0.02: a candidate for Gate B only if its trade rule also passes."]
     return _write("H-B2", lines, verdict, 2, snap)
+
+
+def run_hp1(snap=None, events_csv=None, variants: int = 1, note: str = "") -> str:
+    """H-P1: long after a Balu 5m bar with high buy imbalance at a supply zone (events from the frozen
+    engine, research/hp1/balu_events.py). Decision at the 5m bar's close, entry next 1m open, default exit."""
+    h = ledger.require("H-P1", variants)
+    snap = snap or data.latest_snapshot()
+    n = data.with_session_cols(data.load("nifty", snap))
+    ev = pd.read_csv(events_csv or data.DATA / "results" / "hp1_events.csv", parse_dates=["bar_start"])
+    ev = ev[(ev.press_buy == 1) & (ev.loc_idx == 2)]
+    ev["ts"] = ev.bar_start + pd.Timedelta(minutes=4)  # last 1m bar of the 5m bar = decision bar
+    lab = flt_labels(n)
+    lab = lab[lab.side == 1].merge(n[["ts", "mins"]], on="ts")
+    e = lab.merge(ev[["ts", "fp_imb"]], on="ts")
+    assert e.ts.max() < data.SEAL
+    base_hit, base_pnl = lab.reached.mean(), lab.pnl.mean()
+    # one position at a time per day, 60-min block
+    trades, busy = [], {}
+    for r in e.sort_values("ts").itertuples():
+        if r.i <= busy.get(r.day, -1):
+            continue
+        trades.append(r)
+        busy[r.day] = r.i + H
+    tr = pd.DataFrame(trades)
+    tr["net"] = tr.pnl - COST
+    tr["out"] = np.where(tr.reached, 1, -1)
+    tr["side"] = 1
+    rep = validate.trade_report(tr)
+    pool = lab.assign(slot=lab.mins // 30, side=1)
+    mr = validate.matched_random(pool.assign(out=0), tr.assign(mins=tr.mins), COST, draws=1000, seed=SEED)
+    rng = np.random.default_rng(SEED)
+    grp = {k: g.reached.to_numpy() for k, g in pool.groupby(["day", "slot"])}
+    need = tr.assign(slot=tr.mins // 30).groupby(["day", "slot"]).size()
+    sims = np.zeros(1000)
+    for k, m in need.items():
+        sims += rng.choice(grp[k], size=(1000, m)).sum(axis=1)
+    sims /= len(tr)
+    p_hit = float((sims >= tr.reached.mean()).mean())
+    # registered comparison: same 30-min slot on random pre-seal days (same-day picks leak the event's run-up)
+    slot_pool = {k: (g.reached.to_numpy(), g.pnl.to_numpy()) for k, g in pool.groupby("slot")}
+    need_s = tr.assign(slot=tr.mins // 30).groupby("slot").size()
+    sh, sp = np.zeros(1000), np.zeros(1000)
+    for k, m in need_s.items():
+        rr, pp = slot_pool[k]
+        j = rng.integers(0, len(rr), size=(1000, m))
+        sh += rr[j].sum(axis=1)
+        sp += pp[j].sum(axis=1)
+    sh, sp = sh / len(tr), sp / len(tr) - COST
+    p_tod_hit = float((sh >= tr.reached.mean()).mean())
+    p_tod_net = float((sp >= tr.net.mean()).mean())
+    checks = {"net > 0": rep["net_per_trade"] > 0, ">= 100 trades": rep["trades"] >= 100,
+              ">= 60 % months +": rep["months_positive"] >= 0.6,
+              "beats time-of-day-matched random p < 0.05": p_tod_net < 0.05}
+    passed = all(checks.values())
+    lines = [f"# H-P1 — {h['statement']}", "",
+             f"Registered {h['registered']}; pass: {h['pass']}. Snapshot `{snap.name}`, commit `{data._git_commit()}`, "
+             f"run {data.ist_today()} IST. **Variants: 1** (long after the event). Events: frozen `pine.balu_zone` v1 "
+             f"on 5m, unchanged except `fp_at_zone_only=False`; event = press_buy (effort ≥ 1.3× its 20-bar average, "
+             f"imbalance ≥ 0.50) on a bar located at a supply zone. Pre-seal sessions; decisions 09:30–14:44; "
+             f"default exit floor {A} / stop {S} / trail {D} / {H} min; cost {COST}.", "",
+             f"Events in the decision window: **{len(e)}** on {e.day.nunique()} sessions "
+             f"({len(ev)} in all hours). Trades after one-at-a-time: **{len(tr)}**.", "",
+             "| | Floor reached | Avg gross pts |", "|---|---|---|",
+             f"| All long decisions (base) | {base_hit*100:.1f} % | {base_pnl:+.2f} |",
+             f"| Event decisions | {e.reached.mean()*100:.1f} % | {e.pnl.mean():+.2f} |",
+             f"| Trades | {tr.reached.mean()*100:.1f} % | {tr.pnl.mean():+.2f} |",
+             f"| Time-of-day-matched random (same 30-min slot, random day) — registered | {sh.mean()*100:.1f} % "
+             f"(p {p_tod_hit:.2f}) | {sp.mean() + COST:+.2f} (p {p_tod_net:.2f}) |",
+             f"| Same-day, same-slot random (biased: includes the run-up that triggers the event) | "
+             f"{sims.mean()*100:.1f} % (p {p_hit:.2f}) | {mr['random_mean'] + COST:+.2f} (p {mr['p_value']:.2f}) |", "",
+             "## Gate B trade rule", "",
+             f"Trades {rep['trades']}, net/trade {rep['net_per_trade']:+.2f}, months + {rep['months_positive']*100:.0f} %, "
+             f"total without the best 3 days {rep['total_without_top3_days']:+.0f}.", ""]
+    lines += [f"- {'PASS' if ok else 'fail'}: {c}" for c, ok in checks.items()]
+    lines += ["- n/a: top-decile calibration (a rule, no probabilities)",
+              f"- {'REQUIRED' if passed else 'not run'}: positive on the sealed holdout", "",
+              f"## Verdict: **{'PASS' if passed else 'FAIL'}**"]
+    if note:
+        lines += ["", f"_Note: {note}_"]
+    return _write("H-P1", lines, "pass" if passed else "fail", variants, snap)
