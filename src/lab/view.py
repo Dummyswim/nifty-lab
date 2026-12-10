@@ -191,8 +191,16 @@ def serve(port: int = 8765, day: str | None = None, open_browser: bool = True) -
         def log_message(self, *a):
             pass
 
-    httpd = ThreadingHTTPServer(("127.0.0.1", port), H)
     url = f"http://127.0.0.1:{port}/"
+    try:
+        httpd = ThreadingHTTPServer(("127.0.0.1", port), H)
+    except OSError as e:
+        if e.errno != 98:
+            raise
+        print(f"lab view is already running at {url} -- open that in the browser.\n"
+              f"To restart it, stop the old one first (Ctrl+C in its terminal, or: fuser -k {port}/tcp).\n"
+              f"Do not stop `lab watch`: it makes the readouts the page shows.")
+        raise SystemExit(1)
     print(f"lab view: {url}  (read-only; Ctrl+C to stop)")
     if open_browser:
         import webbrowser
