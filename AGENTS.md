@@ -6,6 +6,8 @@ before any work.
 ## Hard rules
 - **No order placement, ever.** No broker write endpoints, no tools that move money.
 - **Database is read-only** (`nifty_dev`, via the lab's read-only role). Never write to platform tables.
+  The main platform DB `nifty` is a second read-only source (user decision 9 Dec 2026), data tables only
+  (`scripts/grant_lab_ro_main.sh`); the seal guard applies to it the same way.
   The platform (`../nifty-platform-dev`, frozen at tag `main2-freeze-2026-12-07`) only takes data-capture fixes.
 - **Sealed holdout:** sessions from 2026-09-01 on are not used by any price-only model until the final Gate B test.
   Code must go through the seal guard; never read past it with ad-hoc SQL.
