@@ -21,6 +21,10 @@ def main(argv: list[str] | None = None) -> None:
     v.add_argument("--fit-live", action="store_true", help="fit the baseline on all pre-seal rows for the shadow readout")
     sc = sub.add_parser("score", help="score a session's watch log -> data/reports/<date>.md")
     sc.add_argument("--date", default=str(ist_today()), help="IST session date (default: today in IST)")
+    vw = sub.add_parser("view", help="live readout in the browser, http://127.0.0.1:8765 (read-only)")
+    vw.add_argument("--port", type=int, default=8765)
+    vw.add_argument("--date", default=None, help="show a past IST session instead of today")
+    vw.add_argument("--no-browser", action="store_true")
     a = ap.parse_args(argv)
 
     if a.cmd == "snapshot":
@@ -50,6 +54,9 @@ def main(argv: list[str] | None = None) -> None:
     elif a.cmd == "score":
         from lab import score
         print(score.run(a.date))
+    elif a.cmd == "view":
+        from lab import view
+        view.serve(a.port, a.date, not a.no_browser)
     elif a.cmd == "watch":
         from lab import watch
         watch.run(once=a.once)

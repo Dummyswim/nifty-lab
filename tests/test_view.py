@@ -1,0 +1,44 @@
+"""lab view: realised range matches the scorer's definition; tile states."""
+import datetime as dt
+import json
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from lab import data, view
+
+IST = data.IST
+
+
+def test_realised_range_is_bars_t_plus_1_to_t_plus_30():
+    ts = pd.date_range("2026-12-09 09:15", periods=40, freq="1min")
+    bars = pd.DataFrame({"ts": ts, "high": np.arange(40) + 1.0, "low": np.arange(40) - 1.0})
+    rr = view.realised_range(bars)
+    assert rr.iloc[0] == (30 + 1.0) - (1 - 1.0)  # bars 1..30: max high 31, min low 0
+    assert rr.iloc[9] == (39 + 1.0) - (10 - 1.0)  # bars 10..39
+    assert rr.iloc[10:].isna().all()               # fewer than 30 bars left
+
+
+def test_status_states():
+    day = dt.date(2026, 12, 9)
+    at = lambda h, m: dt.datetime(2026, 12, 9, h, m, tzinfo=IST)
+    row = {"verdict": "SKIP", "logged_at": "2026-12-09T10:00:02+05:30"}
+    assert view.status([], at(9, 30), day)["state"] == "WAITING"
+    assert view.status([row], at(10, 1), day)["state"] == "SKIP"
+    assert view.status([row], at(10, 5), day)["state"] == "STALE"   # watch stopped
+    assert view.status([row], at(16, 0), day)["state"] == "CLOSED"
+
+
+DAY = "2026-12-09"
+
+
+@pytest.mark.skipif(not (data.DATA / "shadow" / f"{DAY}.jsonl").exists()
+                    or not (data.DATA / "snapshots" / DAY / "nifty.parquet").exists(), reason="9 Dec log/snapshot absent")
+def test_9_dec_page_matches_nightly_report():
+    """9 Dec, 300 in-window minutes: 272 moved >= 40 -- the report's OK row (Beta-Binomial mean 273/302 = 90 %)."""
+    rows = [json.loads(x) for x in (data.DATA / "shadow" / f"{DAY}.jsonl").read_text().splitlines()]
+    bars = data.load("nifty", data.DATA / "snapshots" / DAY, forward=True)
+    p = view.payload(rows, bars, dt.datetime(2026, 12, 9, 18, 0, tzinfo=IST), dt.date(2026, 12, 9), 2)
+    assert p["scored"]["minutes"] == 300 and round(p["scored"]["hit40"] * 300) == 272
+    assert p["status"]["state"] == "CLOSED"

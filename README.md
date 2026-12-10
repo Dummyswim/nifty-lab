@@ -50,5 +50,6 @@ bash scripts/create_lab_ro.sh      # once; asks for the nifty_dev admin password
 
 ```
 .venv/bin/lab watch                 # 09:15-15:31, one line per minute (first readout 09:45), logs data/shadow/
+.venv/bin/lab view                  # second terminal: the same readout as a page, http://127.0.0.1:8765
 .venv/bin/lab score --date YYYY-MM-DD   # after the close -> data/reports/<date>.md
 ```
