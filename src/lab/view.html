@@ -67,15 +67,21 @@ h1 { font-size: 18px; font-weight: 600; margin: 0; }
   border: 1px solid var(--axis); border-radius: 8px; padding: 8px 10px; font-size: 13px; display: none;
   box-shadow: 0 4px 14px rgba(0,0,0,.15); font-variant-numeric: tabular-nums; z-index: 5; }
 footer { margin-top: 16px; font-size: 13px; }
-.dir { border-top: 1px solid var(--grid); padding-top: 14px; color: var(--text-secondary); }
-.dir h3 { font-size: 13px; font-weight: 600; margin: 0 0 8px; text-transform: uppercase; letter-spacing: .5px; }
-.pill { display: inline-block; font-size: 11px; font-weight: 600; text-transform: none; letter-spacing: 0;
-  border: 1px solid var(--axis); border-radius: 999px; padding: 1px 8px; margin-left: 6px; vertical-align: 1px; }
-.dir .lean { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.dir .small { font-size: 12px; }
-.dir table { border-collapse: collapse; width: 100%; font-size: 13px; margin-top: 8px; font-variant-numeric: tabular-nums; }
-.dir td { padding: 3px 0; } .dir td.n { text-align: right; padding-left: 14px; white-space: nowrap; }
-.dir .verdict { margin-top: 8px; font-size: 13px; }
+.dir { border-top: 1px solid var(--grid); padding-top: 16px; color: var(--text-secondary); }
+.dir h3 { font-size: 15px; font-weight: 600; margin: 0 0 10px; text-transform: uppercase; letter-spacing: .5px; }
+.pill { display: inline-block; font-size: 12px; font-weight: 600; text-transform: none; letter-spacing: 0;
+  border: 1px solid var(--axis); border-radius: 999px; padding: 2px 9px; margin-left: 6px; vertical-align: 2px; }
+.dir .lean { font-size: 36px; font-weight: 700; line-height: 1.1; }
+.dir .ud { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 10px 0 4px; }
+.dir .ud .v { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.dir .ud .k { font-size: 14px; }
+.dir .small { font-size: 13px; }
+.dir .rec { font-size: 15px; margin-top: 16px; }
+.dir table { border-collapse: collapse; width: 100%; font-size: 15px; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.dir td { padding: 5px 0; } .dir td.n { text-align: right; padding-left: 14px; white-space: nowrap; font-size: 20px; font-weight: 600; }
+.dir tr.small td.n { font-size: 13px; font-weight: 400; }
+.dir .warn { font-size: 13px; font-style: italic; }
+.dir .verdict { margin-top: 10px; font-size: 15px; }
 </style>
 </head>
 <body>
@@ -105,11 +111,16 @@ footer { margin-top: 16px; font-size: 13px; }
       <div class="dir">
         <h3>Direction <span class="pill">no proven skill</span></h3>
         <div class="lean" id="d-lean">–</div>
-        <div class="small" id="d-p">chance each side reaches +20 before a −10 stop</div>
-        <div class="small" style="margin-top:10px">When it leaned one way, how often each side reached +20:</div>
+        <div class="ud">
+          <div><div class="v" id="d-up">–</div><div class="k">▲ Up</div></div>
+          <div><div class="v" id="d-dn">–</div><div class="k">▼ Down</div></div>
+        </div>
+        <div class="small">chance each side reaches +20 before a −10 stop (max 60 min)</div>
+        <div class="rec">Its record: when it leaned one way, how often each side reached +20</div>
         <table>
           <tr class="small"><td></td><td class="n">leaned side</td><td class="n">other side</td></tr>
           <tr><td id="d-tn">Today</td><td class="n" id="d-tl">–</td><td class="n" id="d-to">–</td></tr>
+          <tr><td colspan="3" class="warn" id="d-tw"></td></tr>
           <tr><td id="d-an">All sessions</td><td class="n" id="d-al">–</td><td class="n" id="d-ao">–</td></tr>
         </table>
         <div class="verdict" id="d-v"></div>
@@ -239,13 +250,15 @@ function render(j) {
   if (p && p.p_long != null) {
     const d = p.p_long - p.p_short;
     $("d-lean").textContent = Math.abs(d) < 0.01 ? "No lean" : (d > 0 ? "▲ Leans up" : "▼ Leans down");
-    $("d-p").textContent = `Up ${pct(p.p_long)} · Down ${pct(p.p_short)} — chance each side reaches +20 before a −10 stop`;
+    $("d-up").textContent = pct(p.p_long); $("d-dn").textContent = pct(p.p_short);
   }
   const row = (k, x, note) => {
     $(`d-${k}n`).textContent = `${note} (${x.minutes} min)`;
     $(`d-${k}l`).textContent = pct(x.leaned); $(`d-${k}o`).textContent = pct(x.other);
   };
-  row("t", dr.today, "Today"); row("a", dr.all, "All sessions");
+  row("t", dr.today, "Today"); row("a", dr.all, "All days");
+  $("d-tw").textContent = dr.today.minutes && dr.today.minutes < 120
+    ? "Too few minutes to mean anything: neighbouring minutes share one market move, so this is about one or two real observations." : "";
   const a = dr.all;
   $("d-v").textContent = a.minutes < 300 ? "Not enough minutes yet (outcomes are known up to 1 h later)."
     : a.leaned > a.other + 0.03 ? "Leaned side ahead so far — still not proven; Gate C decides."
