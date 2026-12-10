@@ -5,6 +5,18 @@
 # Common to every test: floor-lock-trail exit (floor +20 ATM / +15 ITM 75-150, stop -10, trail 10,
 # max 60 min), default option ITM 75-150 nearest weekly, costs c15 = 4.5 / c30 = 5.5 NIFTY pts at 1 lot,
 # and the pass rule of its gate (plan 7.4).
+#
+# Gate C looks (registered 2026-12-09 IST by user decision, before any Gate C feature or outcome was computed):
+# a two-look group-sequential design (O'Brien-Fleming, information fraction 0.5), so the first answer can come
+# at 30 recorded sessions without raising the overall false-pass rate above 5 %.
+#   interim: at >= 30 recorded sessions of the test's data; pass needs the gate's effect size AND the
+#            day-blocked bootstrap CI at level 1 - 0.0052 (99.48 %) excluding 0.
+#            Futility (non-binding): interim point estimate <= 0 -> stop, verdict fail, no final look.
+#   final:   at >= 60 recorded sessions; CI at level 1 - 0.0480 (95.2 %). Same variants as the interim, none added.
+#   Overall two-sided false-pass rate 0.0500 (two looks at plain 0.05 would give 0.083).
+# Sessions are counted from the data (lab snapshot; futures merged from nifty_dev + nifty), never from a
+# calendar: the NSE holiday list is unverified. Dates in `est` are weekday-count estimates (proxy).
+# The plan's "extend to ~120 sessions" is not part of this design: it would need a new registration.
 
 budgets:
   price_only: 20          # total variants across H-B* (Gate B), then stop
@@ -51,6 +63,10 @@ hypotheses:
     pass: Mean > 0 with day-blocked bootstrap 95% CI excluding 0, >= 120 windows
     registered: 2026-12-07
     earliest_test: 2027-02-19
+    looks:          # see header; sessions = recorded option sessions
+      interim: {sessions: 30, alpha: 0.0052, est: 2027-01-06}
+      final: {sessions: 60, alpha: 0.0480, est: 2027-02-17}
+    pass_interim: Mean > 0 with day-blocked bootstrap 99.48% CI excluding 0, >= 60 windows
 
   - id: H-F1
     gate: C
@@ -61,6 +77,9 @@ hypotheses:
     pass: ">= +0.03, day-blocked bootstrap 95% CI excludes 0"
     registered: 2026-12-07
     earliest_test: 2027-02-19
+    looks:          # see header; sessions = recorded futures sessions
+      interim: {sessions: 30, alpha: 0.0052, est: 2027-01-06}
+      final: {sessions: 60, alpha: 0.0480, est: 2027-02-17}
 
   - id: H-F2
     gate: C
@@ -71,6 +90,9 @@ hypotheses:
     pass: ">= +0.03, day-blocked bootstrap 95% CI excludes 0"
     registered: 2026-12-07
     earliest_test: 2027-04-01   # 60 sessions after depth capture starts; recheck date from the calendar
+    looks:          # see header; sessions = recorded depth sessions
+      interim: {sessions: 30, alpha: 0.0052, est: 2027-01-18}
+      final: {sessions: 60, alpha: 0.0480, est: 2027-03-01}
 
   - id: H-F3
     gate: C
@@ -81,6 +103,9 @@ hypotheses:
     pass: ">= +0.03, day-blocked bootstrap 95% CI excludes 0"
     registered: 2026-12-07
     earliest_test: 2027-02-19
+    looks:          # see header; sessions = recorded futures sessions
+      interim: {sessions: 30, alpha: 0.0052, est: 2027-01-06}
+      final: {sessions: 60, alpha: 0.0480, est: 2027-02-17}
 
   - id: H-O1
     gate: C
@@ -91,6 +116,9 @@ hypotheses:
     pass: ">= +0.03, day-blocked bootstrap 95% CI excludes 0"
     registered: 2026-12-07
     earliest_test: 2027-02-19
+    looks:          # see header; sessions = recorded option sessions
+      interim: {sessions: 30, alpha: 0.0052, est: 2027-01-06}
+      final: {sessions: 60, alpha: 0.0480, est: 2027-02-17}
 
   - id: H-P1
     gate: B

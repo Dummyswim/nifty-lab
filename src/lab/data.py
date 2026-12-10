@@ -1,5 +1,8 @@
 """Snapshots of nifty_dev (read-only) to Parquet, the seal guard, and session/expiry tables.
 
+Futures (1m bars and ticks) are merged from two read-only sources: nifty_dev, and the main platform DB
+`nifty` for the IST days nifty_dev did not record (26-27 Nov 2026; user decision 9 Dec). See fill_days().
+
 A snapshot is cut at `asof` (inclusive, IST date) so it reproduces the same rows forever.
 Price-only research loads index series through `load()`, which drops sessions on or after SEAL
 unless `final=True`; every final read is appended to data/seal_log.jsonl.
@@ -33,6 +36,7 @@ SEAL = pd.Timestamp("2026-09-01")
 FORWARD = pd.Timestamp("2026-11-26")  # first recorded option session: the forward sample starts here
 SEALED = {"nifty", "vix"}  # price-only inputs; forward data (options, futures) starts after SEAL by design
 
+MAIN_DB = "nifty"  # main platform DB: second read-only source, futures days nifty_dev lacks
 NIFTY = "kite:NSE:NIFTY 50"
 VIX = "kite:NSE:INDIA VIX"
 
@@ -62,6 +66,14 @@ where i.underlying = 'NIFTY' and i.instrument_type in ('CE', 'PE', 'FUT')
   and ts_exchange < (%(end)s::timestamp at time zone 'Asia/Kolkata')
 group by 1, 2
 """
+_FUT_TICKS = """
+select t.instrument_id, (ts_exchange at time zone 'Asia/Kolkata') ts, ltp, volume_traded, oi, bid, ask,
+       bid_qty, ask_qty, last_qty, total_buy_qty, total_sell_qty
+from ticks t join instruments i using (instrument_id)
+where i.underlying = 'NIFTY' and i.instrument_type = 'FUT'
+  and ts_exchange >= (%(start)s::timestamp at time zone 'Asia/Kolkata')
+  and ts_exchange < (%(end)s::timestamp at time zone 'Asia/Kolkata')
+"""
 _CLOSES = "select instrument_id, session_date, close from session_closes where session_date <= %(asof)s"
 _INSTR = """select instrument_id, tradingsymbol, instrument_type, expiry, strike, option_type, lot_size
             from instruments where underlying = 'NIFTY' and instrument_type in ('CE', 'PE', 'FUT')"""
@@ -79,6 +91,31 @@ def db_url() -> str:
             if line.startswith("LAB_DB_URL="):
                 return line.split("=", 1)[1].strip()
     raise RuntimeError("LAB_DB_URL not set: run scripts/create_lab_ro.sh")
+
+
+def main_db_url() -> str:
+    """Same read-only role (lab_ro) on the main platform DB."""
+    from psycopg.conninfo import make_conninfo
+    return make_conninfo(db_url(), dbname=MAIN_DB)
+
+
+def fill_days(dev: pd.DataFrame, main: pd.DataFrame, ts: str = "ts") -> pd.DataFrame:
+    """All rows of `dev`, plus the rows of `main` on IST days where `dev` has none; adds `source`.
+    Never mixes the two sources within a day (their tick sampling differs: features should use the
+    cumulative fields volume_traded / total_buy_qty / total_sell_qty, not tick counts)."""
+    dev = dev.assign(source="nifty_dev")
+    if main.empty:
+        return dev.reset_index(drop=True)
+    have = set(pd.to_datetime(dev[ts]).dt.normalize()) if len(dev) else set()
+    extra = main[~pd.to_datetime(main[ts]).dt.normalize().isin(have)].assign(source=MAIN_DB)
+    out = pd.concat([dev, extra], ignore_index=True) if len(dev) else extra.reset_index(drop=True)
+    return out.sort_values([c for c in ("instrument_id", ts) if c in out.columns]).reset_index(drop=True)
+
+
+def day_sources(df: pd.DataFrame, ts: str = "ts") -> dict[str, list[str]]:
+    """{source: [IST days]} of a fill_days() frame."""
+    d = df.assign(_d=pd.to_datetime(df[ts]).dt.normalize().dt.date.astype(str))
+    return {k: sorted(g._d.unique()) for k, g in d.groupby("source")}
 
 
 def _git_commit() -> str:
@@ -104,28 +141,35 @@ def snapshot(asof: str, out: Path | None = None) -> Path:
     end = str(asof_d + dt.timedelta(days=1))
     out = Path(out or DATA / "snapshots" / asof)
     out.mkdir(parents=True, exist_ok=True)
-    p = {"end": end, "asof": asof}
+    p = {"end": end, "asof": asof, "start": str(FORWARD.date())}
     man: dict = {"asof": asof, "created": ist_now().isoformat(timespec="seconds"),
                  "git": _git_commit(), "tables": {}}
+
+    def q(c, sql, **kw):
+        with c.cursor() as cur:
+            cur.execute(sql, {**p, **kw})
+            cols = [d.name for d in cur.description]
+            return pd.DataFrame(cur.fetchall(), columns=cols)
+
     with psycopg.connect(db_url()) as c:
         c.read_only = True
-
-        def q(sql, **kw):
-            with c.cursor() as cur:
-                cur.execute(sql, {**p, **kw})
-                cols = [d.name for d in cur.description]
-                return pd.DataFrame(cur.fetchall(), columns=cols)
-
         frames = {
-            "nifty": q(_BARS, iid=NIFTY),
-            "vix": q(_BARS, iid=VIX),
-            "fut": q(_FUT, kind="FUT"),
-            "opt_bars": q(_OPT_BARS),
-            "quotes_1m": q(_QUOTES),
-            "closes": q(_CLOSES),
-            "instruments": q(_INSTR),
+            "nifty": q(c, _BARS, iid=NIFTY),
+            "vix": q(c, _BARS, iid=VIX),
+            "fut": q(c, _FUT, kind="FUT"),
+            "fut_ticks": q(c, _FUT_TICKS),
+            "opt_bars": q(c, _OPT_BARS),
+            "quotes_1m": q(c, _QUOTES),
+            "closes": q(c, _CLOSES),
+            "instruments": q(c, _INSTR),
         }
-        depth_rows = int(q(_DEPTH).n.iloc[0])
+        depth_rows = int(q(c, _DEPTH).n.iloc[0])
+    with psycopg.connect(main_db_url()) as c:
+        c.read_only = True
+        main = {"fut": q(c, _FUT, kind="FUT"), "fut_ticks": q(c, _FUT_TICKS)}
+    for name in ("fut", "fut_ticks"):
+        frames[name] = fill_days(frames[name], main[name])
+        man.setdefault("sources", {})[name] = day_sources(frames[name])
     for name, df in frames.items():
         for col in df.columns:  # numeric columns arrive as Decimal
             if df[col].dtype == object and len(df) and type(df[col].iloc[0]).__name__ == "Decimal":

@@ -14,7 +14,7 @@ from lab.data import db_url
 
 Q = """
 select (ts_exchange at time zone 'Asia/Kolkata')::date as day,
-       case when instrument_id ~ '(CE|PE)$' then 'opt' when instrument_id ~ 'FUT' then 'fut'
+       case when instrument_id ~ '^kite:NFO:NIFTY.*(CE|PE)$' then 'opt' when instrument_id ~ '^kite:NFO:NIFTY.*FUT$' then 'fut'
             when instrument_id = 'kite:NSE:NIFTY 50' then 'nifty' else 'other' end as kind,
        count(*) as n
 from ticks
