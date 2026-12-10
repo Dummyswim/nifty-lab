@@ -42,3 +42,21 @@ def test_9_dec_page_matches_nightly_report():
     p = view.payload(rows, bars, dt.datetime(2026, 12, 9, 18, 0, tzinfo=IST), dt.date(2026, 12, 9), 2)
     assert p["scored"]["minutes"] == 300 and round(p["scored"]["hit40"] * 300) == 272
     assert p["status"]["state"] == "CLOSED"
+
+
+def test_lean_score_compares_leaned_side_with_other_side():
+    df = pd.DataFrame({"p_long": [0.4, 0.4, 0.3, 0.3], "p_short": [0.3, 0.3, 0.4, 0.4],
+                       "hit_long": [True, False, True, True], "hit_short": [False, False, False, None]})
+    s = view.lean_score(df)  # last row unresolved: dropped
+    assert s == {"minutes": 3, "leaned": 1 / 3, "other": 1 / 3}  # rows: lean up hit / lean up miss / lean down, up hit
+
+
+@pytest.mark.skipif(not (data.DATA / "scored" / f"{DAY}.parquet").exists()
+                    or not (data.DATA / "snapshots" / DAY / "nifty.parquet").exists(), reason="9 Dec scored/snapshot absent")
+def test_9_dec_direction_score_matches_nightly_scorer():
+    rows = [json.loads(x) for x in (data.DATA / "shadow" / f"{DAY}.jsonl").read_text().splitlines()]
+    bars = data.load("nifty", data.DATA / "snapshots" / DAY, forward=True)
+    p = view.payload(rows, bars, dt.datetime(2026, 12, 9, 18, 0, tzinfo=IST), dt.date(2026, 12, 9), 2)
+    sc = pd.read_parquet(data.DATA / "scored" / f"{DAY}.parquet")
+    ref = view.lean_score(sc[sc.in_window.astype(bool)])
+    assert p["direction"]["today"] == ref and ref["minutes"] == 300

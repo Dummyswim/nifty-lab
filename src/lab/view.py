@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from lab import data, volfc
+from lab import data, labels, volfc
 
 PAGE = Path(__file__).with_name("view.html")
 K = 30            # minutes in the forecast horizon
@@ -36,6 +36,37 @@ def realised_range(bars: pd.DataFrame) -> pd.Series:
         lo = g.low[::-1].rolling(K, min_periods=K).min()[::-1].shift(-1)
         out.loc[idx] = (hi - lo).to_numpy()
     return pd.Series(out.to_numpy(), index=b.ts)
+
+
+H_DIR = 60        # default exit's max hold: a direction outcome is known at most 61 bars after the readout
+
+
+def direction_outcomes(bars: pd.DataFrame, day: dt.date) -> pd.DataFrame:
+    """Per readout minute of `day`: did long / short reach the +20 floor before the -10 stop (default exit,
+    same call as the nightly scorer)? Only minutes whose outcome is final: 61 bars later, or the session is over."""
+    b = data.with_session_cols(bars.sort_values("ts"))
+    g = b[b.day == pd.Timestamp(day)].reset_index(drop=True)
+    if len(g) < 2:
+        return pd.DataFrame(columns=["ts", "hit_long", "hit_short"])
+    out = None
+    for side, k in ((1, "long"), (-1, "short")):
+        r = labels.floor_lock_trail_day(g, A=20, S=10, D=10, H=H_DIR, side=side)
+        r = pd.DataFrame({"ts": g.ts.to_numpy()[r.i.to_numpy()], f"hit_{k}": r.reached.to_numpy(bool)})
+        out = r if out is None else out.merge(r, on="ts")
+    over = g.mins.iloc[-1] >= 374
+    return out[over | (out.ts + pd.Timedelta(minutes=H_DIR + 1) <= g.ts.iloc[-1])].reset_index(drop=True)
+
+
+def lean_score(df: pd.DataFrame) -> dict:
+    """Of minutes with a known outcome: how often the side the model leaned to reached +20, vs the other side.
+    Skill would show as the first clearly above the second."""
+    x = df.dropna(subset=["p_long", "p_short", "hit_long", "hit_short"])
+    if x.empty:
+        return {"minutes": 0, "leaned": None, "other": None}
+    up = x.p_long >= x.p_short
+    leaned = np.where(up, x.hit_long, x.hit_short).astype(float)
+    other = np.where(up, x.hit_short, x.hit_long).astype(float)
+    return {"minutes": int(len(x)), "leaned": float(leaned.mean()), "other": float(other.mean())}
 
 
 def status(rows: list[dict], now: dt.datetime, day: dt.date) -> dict:
@@ -58,16 +89,22 @@ def status(rows: list[dict], now: dt.datetime, day: dt.date) -> dict:
 
 
 def payload(rows: list[dict], bars: pd.DataFrame | None, now: dt.datetime, day: dt.date,
-            sessions_logged: int) -> dict:
-    """Everything the page draws, as plain JSON."""
-    rr = realised_range(bars) if bars is not None and len(bars) else pd.Series(dtype=float)
-    pts = []
+            sessions_logged: int, history: pd.DataFrame | None = None) -> dict:
+    """Everything the page draws, as plain JSON. `history`: nightly-scored rows of earlier sessions."""
+    have = bars is not None and len(bars)
+    rr = realised_range(bars) if have else pd.Series(dtype=float)
+    do = direction_outcomes(bars, day).set_index("ts") if have else pd.DataFrame(columns=["hit_long", "hit_short"])
+    pts, drows = [], []
     for r in rows:
         t = pd.Timestamp(r["ts"])
         real = rr.get(t, np.nan)
+        if r.get("in_window") and "p_long" in r:
+            hl, hs = (bool(do.at[t, "hit_long"]), bool(do.at[t, "hit_short"])) if t in do.index else (None, None)
+            drows.append({"p_long": r["p_long"], "p_short": r["p_short"], "hit_long": hl, "hit_short": hs})
         pts.append({"t": r["ts"][11:16], "p40": r["p_ge_40"], "p30": r["p_ge_30"], "range_med": r["range_med"],
                     "spot": r["spot"], "vix": r["vix"], "verdict": r["verdict"], "in_window": r["in_window"],
-                    "real": None if pd.isna(real) else round(float(real), 2), "no_trade": r.get("no_trade", "")})
+                    "real": None if pd.isna(real) else round(float(real), 2), "no_trade": r.get("no_trade", ""),
+                    "p_long": r.get("p_long"), "p_short": r.get("p_short")})
     done = [p for p in pts if p["real"] is not None and p["in_window"]]
     by = {}
     for v in ("OK", "SKIP"):
@@ -78,7 +115,18 @@ def payload(rows: list[dict], bars: pd.DataFrame | None, now: dt.datetime, day: 
             "scored": {"minutes": len(done), "by_verdict": by,
                        "pred40": (sum(p["p40"] for p in done) / len(done)) if done else None,
                        "hit40": (sum(p["real"] >= 40 for p in done) / len(done)) if done else None},
-            "sessions_logged": sessions_logged, "sessions_needed": 20}
+            "sessions_logged": sessions_logged, "sessions_needed": 20,
+            "direction": {"today": lean_score(pd.DataFrame(drows, columns=["p_long", "p_short", "hit_long", "hit_short"])),
+                          "all": lean_score(_with_today(history, drows, day))}}
+
+
+def _with_today(history: pd.DataFrame | None, drows: list[dict], day: dt.date) -> pd.DataFrame:
+    cols = ["p_long", "p_short", "hit_long", "hit_short"]
+    parts = [pd.DataFrame(drows, columns=cols)]
+    if history is not None and len(history):
+        h = history[(pd.to_datetime(history.ts).dt.date != day) & history.in_window.astype(bool)]
+        parts.append(h[cols])
+    return pd.concat(parts, ignore_index=True)
 
 
 class _Source:
@@ -117,7 +165,9 @@ class _Source:
         rows = [json.loads(x) for x in f.read_text().splitlines() if x.strip()] if f.exists() else []
         n = sum(1 for p in self.shadow.glob("*.jsonl")
                 if any(json.loads(x).get("in_window") for x in p.read_text().splitlines() if x.strip()))
-        return payload(rows, self.bars(), data.ist_now(), day, n)
+        sc = sorted((data.DATA / "scored").glob("*.parquet"))
+        hist = pd.concat([pd.read_parquet(p) for p in sc], ignore_index=True) if sc else None
+        return payload(rows, self.bars(), data.ist_now(), day, n, hist)
 
 
 def serve(port: int = 8765, day: str | None = None, open_browser: bool = True) -> None:

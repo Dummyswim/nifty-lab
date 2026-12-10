@@ -67,6 +67,15 @@ h1 { font-size: 18px; font-weight: 600; margin: 0; }
   border: 1px solid var(--axis); border-radius: 8px; padding: 8px 10px; font-size: 13px; display: none;
   box-shadow: 0 4px 14px rgba(0,0,0,.15); font-variant-numeric: tabular-nums; z-index: 5; }
 footer { margin-top: 16px; font-size: 13px; }
+.dir { border-top: 1px solid var(--grid); padding-top: 14px; color: var(--text-secondary); }
+.dir h3 { font-size: 13px; font-weight: 600; margin: 0 0 8px; text-transform: uppercase; letter-spacing: .5px; }
+.pill { display: inline-block; font-size: 11px; font-weight: 600; text-transform: none; letter-spacing: 0;
+  border: 1px solid var(--axis); border-radius: 999px; padding: 1px 8px; margin-left: 6px; vertical-align: 1px; }
+.dir .lean { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.dir .small { font-size: 12px; }
+.dir table { border-collapse: collapse; width: 100%; font-size: 13px; margin-top: 8px; font-variant-numeric: tabular-nums; }
+.dir td { padding: 3px 0; } .dir td.n { text-align: right; padding-left: 14px; white-space: nowrap; }
+.dir .verdict { margin-top: 8px; font-size: 13px; }
 </style>
 </head>
 <body>
@@ -92,6 +101,18 @@ footer { margin-top: 16px; font-size: 13px; }
         <div class="stat"><div class="v" id="vix">–</div><div class="k">India VIX</div></div>
         <div class="stat"><div class="v" id="rmed">–</div><div class="k">Typical 30-min range (pts)</div></div>
         <div class="stat"><div class="v" id="p30">–</div><div class="k">Chance of a 30-point move</div></div>
+      </div>
+      <div class="dir">
+        <h3>Direction <span class="pill">no proven skill</span></h3>
+        <div class="lean" id="d-lean">–</div>
+        <div class="small" id="d-p">chance each side reaches +20 before a −10 stop</div>
+        <div class="small" style="margin-top:10px">When it leaned one way, how often each side reached +20:</div>
+        <table>
+          <tr class="small"><td></td><td class="n">leaned side</td><td class="n">other side</td></tr>
+          <tr><td id="d-tn">Today</td><td class="n" id="d-tl">–</td><td class="n" id="d-to">–</td></tr>
+          <tr><td id="d-an">All sessions</td><td class="n" id="d-al">–</td><td class="n" id="d-ao">–</td></tr>
+        </table>
+        <div class="verdict" id="d-v"></div>
       </div>
     </section>
 
@@ -119,7 +140,7 @@ footer { margin-top: 16px; font-size: 13px; }
       </section>
     </div>
   </div>
-  <footer class="muted">Shadow readout only — no orders are placed. Direction model has no proven edge (AUC 0.51), so no buy/sell signal is shown. <span id="nt"></span></footer>
+  <footer class="muted">Shadow readout only — no orders are placed. The direction panel is shown for scoring only (model AUC 0.51, a coin toss): it is not a buy/sell signal. <span id="nt"></span></footer>
   <div class="tip" id="tip"></div>
 </div>
 
@@ -176,7 +197,7 @@ function chart(svg, pts, key, yMax, line, lineLabel, fmt, bandBelow) {
     const [m, v, p] = best;
     cross.setAttribute("x1", x(m)); cross.setAttribute("x2", x(m)); cross.setAttribute("visibility", "visible");
     dot.setAttribute("cx", x(m)); dot.setAttribute("cy", y(v)); dot.setAttribute("visibility", "visible");
-    tip.innerHTML = `<b>${p.t}</b> · ${p.verdict}<br>Forecast ≥ 40: ${pct(p.p40)}<br>Actual 30-min range: ${p.real == null ? "not yet" : p.real.toFixed(1) + " pts"}<br>NIFTY ${p.spot.toFixed(2)}`;
+    tip.innerHTML = `<b>${p.t}</b> · ${p.verdict}<br>Forecast ≥ 40: ${pct(p.p40)}<br>Actual 30-min range: ${p.real == null ? "not yet" : p.real.toFixed(1) + " pts"}<br>NIFTY ${p.spot.toFixed(2)}${p.p_long == null ? "" : `<br>Direction (no skill): up ${pct(p.p_long)} / down ${pct(p.p_short)}`}`;
     tip.style.display = "block";
     tip.style.left = Math.min(ev.clientX + 14, innerWidth - 220) + "px";
     tip.style.top = (ev.clientY + 14) + "px";
@@ -214,6 +235,21 @@ function render(j) {
   chart($("c1"), j.points, "p40", 1, j.skip_p40, "SKIP below " + pct(j.skip_p40), v => Math.round(v * 100) + "%", true);
   const ymax = Math.max(100, ...j.points.map(q => q.real || 0));
   chart($("c2"), j.points, "real", Math.ceil(ymax / 20) * 20, 40, "40 pts", v => v, false);
+  const dr = j.direction;
+  if (p && p.p_long != null) {
+    const d = p.p_long - p.p_short;
+    $("d-lean").textContent = Math.abs(d) < 0.01 ? "No lean" : (d > 0 ? "▲ Leans up" : "▼ Leans down");
+    $("d-p").textContent = `Up ${pct(p.p_long)} · Down ${pct(p.p_short)} — chance each side reaches +20 before a −10 stop`;
+  }
+  const row = (k, x, note) => {
+    $(`d-${k}n`).textContent = `${note} (${x.minutes} min)`;
+    $(`d-${k}l`).textContent = pct(x.leaned); $(`d-${k}o`).textContent = pct(x.other);
+  };
+  row("t", dr.today, "Today"); row("a", dr.all, "All sessions");
+  const a = dr.all;
+  $("d-v").textContent = a.minutes < 300 ? "Not enough minutes yet (outcomes are known up to 1 h later)."
+    : a.leaned > a.other + 0.03 ? "Leaned side ahead so far — still not proven; Gate C decides."
+    : "So far no edge: the side it leans to does no better than the other side.";
   const sc = j.scored, ok = sc.by_verdict.OK, sk = sc.by_verdict.SKIP;
   $("s-pred").textContent = pct(sc.pred40);
   $("s-hit").textContent = sc.minutes ? `${pct(sc.hit40)} (${sc.minutes} min)` : "–";
